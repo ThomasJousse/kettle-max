@@ -29,6 +29,8 @@ class UserPreferencesRepository(private val context: Context) {
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val VOICE_COACH = booleanPreferencesKey("voice_coach")
         val BEEPS = booleanPreferencesKey("beeps")
+        val SHOKZ_AUDIO = booleanPreferencesKey("shokz_audio")
+        val SHOKZ_VOLUME_CTRL = booleanPreferencesKey("shokz_volume_ctrl")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
@@ -50,6 +52,8 @@ class UserPreferencesRepository(private val context: Context) {
             darkTheme = prefs[Keys.DARK_THEME] ?: true,
             voiceCoachEnabled = prefs[Keys.VOICE_COACH] ?: true,
             beepsEnabled = prefs[Keys.BEEPS] ?: true,
+            shokzAudioMode = prefs[Keys.SHOKZ_AUDIO] ?: true,
+            shokzVolumeButtonControl = prefs[Keys.SHOKZ_VOLUME_CTRL] ?: true,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: false,
             reminderHour = prefs[Keys.REMINDER_HOUR] ?: 18,
             reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 30,
@@ -69,6 +73,8 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.DARK_THEME] = profile.darkTheme
             prefs[Keys.VOICE_COACH] = profile.voiceCoachEnabled
             prefs[Keys.BEEPS] = profile.beepsEnabled
+            prefs[Keys.SHOKZ_AUDIO] = profile.shokzAudioMode
+            prefs[Keys.SHOKZ_VOLUME_CTRL] = profile.shokzVolumeButtonControl
             prefs[Keys.REMINDERS_ENABLED] = profile.remindersEnabled
             prefs[Keys.REMINDER_HOUR] = profile.reminderHour
             prefs[Keys.REMINDER_MINUTE] = profile.reminderMinute

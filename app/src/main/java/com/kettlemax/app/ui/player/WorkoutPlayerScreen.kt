@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Pause
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,6 +57,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kettlemax.app.audio.HardwareControlAction
+import com.kettlemax.app.audio.HardwareControlBus
 import com.kettlemax.app.audio.WorkoutAudioCoach
 import com.kettlemax.app.data.ExercisePerformanceLog
 import com.kettlemax.app.data.catalog.ExerciseCatalog
@@ -83,6 +87,8 @@ fun WorkoutPlayerScreen(
     plan: WorkoutPlan,
     initialVoiceEnabled: Boolean,
     initialBeepsEnabled: Boolean,
+    shokzAudioMode: Boolean,
+    shokzVolumeControl: Boolean,
     onExit: () -> Unit,
     onWorkoutFinished: (
         durationSeconds: Int,
@@ -104,16 +110,29 @@ fun WorkoutPlayerScreen(
 
     var voiceEnabled by remember { mutableStateOf(initialVoiceEnabled) }
     var beepsEnabled by remember { mutableStateOf(initialBeepsEnabled) }
+    var cadenceVoiceEnabled by remember { mutableStateOf(false) }
 
     val audioCoach = remember {
-        WorkoutAudioCoach(context, voiceEnabled = initialVoiceEnabled, beepsEnabled = initialBeepsEnabled)
+        WorkoutAudioCoach(
+            context = context,
+            voiceEnabled = initialVoiceEnabled,
+            beepsEnabled = initialBeepsEnabled,
+            shokzModeEnabled = shokzAudioMode
+        )
     }
+    val bluetoothConnected = remember { audioCoach.isBluetoothHeadsetConnected() }
     DisposableEffect(Unit) {
         onDispose { audioCoach.release() }
     }
-    LaunchedEffect(voiceEnabled, beepsEnabled) {
+    DisposableEffect(shokzVolumeControl) {
+        HardwareControlBus.captureVolumeButtons = shokzVolumeControl
+        onDispose { HardwareControlBus.captureVolumeButtons = false }
+    }
+    LaunchedEffect(voiceEnabled, beepsEnabled, shokzAudioMode) {
         audioCoach.voiceEnabled = voiceEnabled
         audioCoach.beepsEnabled = beepsEnabled
+        audioCoach.shokzModeEnabled = shokzAudioMode
+        audioCoach.applyVoiceProfile()
     }
 
     // Flatten plan into executable blocks (handles Sets/Reps, Circuit/HIIT, EMOM, Complex & L/R sides)
@@ -195,7 +214,8 @@ fun WorkoutPlayerScreen(
             if (prevBlock.step.exerciseId == nextBlock.step.exerciseId && nextBlock.sideLabel != null && prevBlock.sideLabel != nextBlock.sideLabel) {
                 audioCoach.announceSideSwitch(nextBlock.sideLabel)
             } else {
-                audioCoach.announceExerciseStart(nextEx.name, nextBlock.sideLabel)
+                val hint = if (nextBlock.step.isTimed) "${nextBlock.step.workSeconds ?: 35} secondes" else "${nextBlock.step.reps} répétitions"
+                audioCoach.announceExerciseStart(nextEx.name, nextBlock.sideLabel, hint)
             }
         }
     }
@@ -211,6 +231,38 @@ fun WorkoutPlayerScreen(
             audioCoach.announceRest(blk.restAfterSeconds, nextEx.name)
         } else {
             moveToNextBlock()
+        }
+    }
+
+    // Hands-free Shokz / Bluetooth hardware button listener (Vol+ = Complete/Skip, Vol- = Pause/Resume)
+    LaunchedEffect(Unit) {
+        HardwareControlBus.actions.collect { action ->
+            when (action) {
+                HardwareControlAction.COMPLETE_OR_SKIP -> {
+                    if (playerState == PlayerState.WORK) {
+                        completeWorkBlock()
+                    } else {
+                        moveToNextBlock()
+                    }
+                }
+                HardwareControlAction.TOGGLE_PAUSE -> {
+                    isPaused = !isPaused
+                    audioCoach.speak(if (isPaused) "Pause" else "Reprise")
+                }
+            }
+        }
+    }
+
+    // Optional hands-free vocal rep cadence in Shokz for non-timed main sets (every 3s)
+    LaunchedEffect(currentIndex, playerState, isPaused, cadenceVoiceEnabled) {
+        if (!cadenceVoiceEnabled || isPaused || playerState != PlayerState.WORK) return@LaunchedEffect
+        val blk = blocks.getOrNull(currentIndex) ?: return@LaunchedEffect
+        if (blk.step.isTimed || blk.step.phase != ExercisePhase.MAIN) return@LaunchedEffect
+        delay(2500L)
+        for (rep in 1..liveReps) {
+            if (isPaused || !cadenceVoiceEnabled) break
+            audioCoach.speak("$rep", flush = false)
+            delay(2800L)
         }
     }
 
@@ -328,6 +380,69 @@ fun WorkoutPlayerScreen(
             color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
+
+        // Shokz / Hands-Free status strip
+        if (shokzAudioMode || shokzVolumeControl || bluetoothConnected) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Headphones,
+                            contentDescription = null,
+                            tint = if (bluetoothConnected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = buildString {
+                                append(if (bluetoothConnected) "Shokz BT" else "Mode Shokz")
+                                if (shokzVolumeControl) append(" · Vol+ Valider · Vol- Pause")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (playerState == PlayerState.WORK && currentBlock.step.phase == ExercisePhase.MAIN && !currentBlock.step.isTimed) {
+                    Surface(
+                        onClick = {
+                            cadenceVoiceEnabled = !cadenceVoiceEnabled
+                            audioCoach.speak(if (cadenceVoiceEnabled) "Cadence vocale activée" else "Cadence vocale coupée")
+                        },
+                        color = if (cadenceVoiceEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Speed,
+                                contentDescription = null,
+                                tint = if (cadenceVoiceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (cadenceVoiceEnabled) "Tempo ON" else "Tempo vocal",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (cadenceVoiceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         if (playerState == PlayerState.WORK) {
             // WORK PHASE UI

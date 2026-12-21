@@ -260,6 +260,32 @@ data class ProgressionAdvice(
 )
 
 @Serializable
+enum class DailyReadiness(val label: String, val subtitle: String) {
+    FRESH("En forme", "100 % du programme standard"),
+    TIRED("Fatigué", "Volume -25 %, qualité technique prioritaire"),
+    SHOULDERS_STIFF("Épaules raides", "Variantes douces sans surcharge overhead"),
+    BACK_SENSITIVE("Dos sensible", "Protocole McGill rachis protégé")
+}
+
+@Serializable
+data class KettlebellBenchmark(
+    val id: String,
+    val title: String,
+    val exerciseId: String,
+    val targetDescription: String,
+    val timeLimitSeconds: Int?,
+    val targetReps: Int,
+    val scientificBasis: String
+)
+
+@Serializable
+enum class MuscleRecoveryState(val label: String) {
+    FRESH("Frais"),
+    RECOVERING("Récupération"),
+    FATIGUED("Sollicité (<24h)")
+}
+
+@Serializable
 data class UserProfile(
     val onboardingCompleted: Boolean = false,
     val defaultWeightKg: Int = 12,
@@ -269,6 +295,8 @@ data class UserProfile(
     val darkTheme: Boolean = true,
     val voiceCoachEnabled: Boolean = true,
     val beepsEnabled: Boolean = true,
+    val shokzAudioMode: Boolean = true,
+    val shokzVolumeButtonControl: Boolean = true,
     val remindersEnabled: Boolean = false,
     val reminderHour: Int = 18,
     val reminderMinute: Int = 30,

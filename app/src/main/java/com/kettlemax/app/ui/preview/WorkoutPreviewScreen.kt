@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.domain.engine.ExerciseAlternativeEngine
+import com.kettlemax.app.domain.model.DailyReadiness
 import com.kettlemax.app.domain.model.Exercise
 import com.kettlemax.app.domain.model.WeightTier
 import com.kettlemax.app.domain.model.WorkoutExerciseStep
@@ -65,6 +66,9 @@ import com.kettlemax.app.ui.components.KettlebellExerciseCanvas
 @Composable
 fun WorkoutPreviewScreen(
     plan: WorkoutPlan,
+    selectedReadiness: DailyReadiness,
+    readinessNote: String?,
+    onSelectReadiness: (DailyReadiness) -> Unit,
     onBack: () -> Unit,
     onChangeWeight: (Int) -> Unit,
     onToggleWarmup: () -> Unit,
@@ -179,6 +183,56 @@ fun WorkoutPreviewScreen(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Daily Readiness Check-In (Autoregulation)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "État du jour (autorégulation intelligente) :",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DailyReadiness.entries.forEach { state ->
+                            FilterChip(
+                                selected = selectedReadiness == state,
+                                onClick = { onSelectReadiness(state) },
+                                label = { Text(state.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = if (state == DailyReadiness.FRESH) {
+                                        MaterialTheme.colorScheme.tertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    selectedLabelColor = if (state == DailyReadiness.FRESH) {
+                                        MaterialTheme.colorScheme.onTertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    }
+                                )
+                            )
+                        }
+                    }
+                    if (readinessNote != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Adaptation active : $readinessNote",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
                     }

@@ -2,9 +2,11 @@ package com.kettlemax.app.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -15,7 +17,8 @@ import java.util.UUID
 class WorkoutAudioCoach(
     context: Context,
     var voiceEnabled: Boolean = true,
-    var beepsEnabled: Boolean = true
+    var beepsEnabled: Boolean = true,
+    var shokzModeEnabled: Boolean = true
 ) : TextToSpeech.OnInitListener {
 
     private val appContext = context.applicationContext
@@ -43,7 +46,8 @@ class WorkoutAudioCoach(
             tts = TextToSpeech(appContext, this)
         }
         runCatching {
-            toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+            // Softer volume (65 vs 85) prevents cheekbone buzz on bone-conduction headsets like Shokz
+            toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, if (shokzModeEnabled) 65 else 80)
         }
     }
 
@@ -51,12 +55,14 @@ class WorkoutAudioCoach(
         if (status == TextToSpeech.SUCCESS) {
             val res = tts?.setLanguage(Locale.FRANCE)
             ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
-            tts?.setSpeechRate(1.05f)
+            applyVoiceProfile()
             tts?.setAudioAttributes(audioAttributes)
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) {
-                    abandonDuckFocus()
+                    if (utteranceId != "shokz_lead_in") {
+                        abandonDuckFocus()
+                    }
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
@@ -66,18 +72,41 @@ class WorkoutAudioCoach(
         }
     }
 
+    fun applyVoiceProfile() {
+        // Bone-conduction headsets (Shokz) sound noticeably clearer at 0.96x speech rate
+        tts?.setSpeechRate(if (shokzModeEnabled) 0.96f else 1.05f)
+        tts?.setPitch(if (shokzModeEnabled) 0.98f else 1.0f)
+    }
+
+    fun isBluetoothHeadsetConnected(): Boolean {
+        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        return outputs.any { dev ->
+            dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+    }
+
     fun speak(text: String, flush: Boolean = true) {
         if (!voiceEnabled || !ttsReady || text.isBlank()) return
+        applyVoiceProfile()
         requestDuckFocus()
-        val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-        tts?.speak(text, mode, null, UUID.randomUUID().toString())
+
+        if (shokzModeEnabled && flush) {
+            // 240ms silent lead-in wakes Bluetooth A2DP on Shokz so the first syllable is never clipped!
+            tts?.playSilentUtterance(240L, TextToSpeech.QUEUE_FLUSH, "shokz_lead_in")
+            tts?.speak(text, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString())
+        } else {
+            val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            tts?.speak(text, mode, null, UUID.randomUUID().toString())
+        }
     }
 
     fun playCountdownTick() {
         if (!beepsEnabled) return
         requestDuckFocus()
         runCatching {
-            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 110)
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, if (shokzModeEnabled) 90 else 110)
         }
         scheduleFocusRelease(180L)
     }
@@ -86,7 +115,7 @@ class WorkoutAudioCoach(
         if (!beepsEnabled) return
         requestDuckFocus()
         runCatching {
-            toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 260)
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, if (shokzModeEnabled) 200 else 260)
         }
         scheduleFocusRelease(320L)
     }
@@ -95,19 +124,20 @@ class WorkoutAudioCoach(
         if (!beepsEnabled) return
         requestDuckFocus()
         runCatching {
-            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP2, 240)
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP2, if (shokzModeEnabled) 190 else 240)
         }
         scheduleFocusRelease(300L)
     }
 
-    fun announceExerciseStart(name: String, sideLabel: String? = null) {
+    fun announceExerciseStart(name: String, sideLabel: String? = null, repsOrSecondsHint: String? = null) {
         playStartBell()
-        val message = if (sideLabel != null) {
-            "$name. $sideLabel. C'est parti !"
-        } else {
-            "$name. C'est parti !"
+        val parts = buildList {
+            add(name)
+            if (sideLabel != null) add(sideLabel)
+            if (repsOrSecondsHint != null && shokzModeEnabled) add(repsOrSecondsHint)
+            add("C'est parti !")
         }
-        speak(message)
+        speak(parts.joinToString(". "))
     }
 
     fun announceSideSwitch(nextSide: String) {
@@ -118,7 +148,7 @@ class WorkoutAudioCoach(
     fun announceRest(seconds: Int, nextExerciseName: String?) {
         playRestBell()
         val msg = if (nextExerciseName != null) {
-            "Repos $seconds secondes. Prochain exercice : $nextExerciseName."
+            "Repos $seconds secondes. Prochain : $nextExerciseName."
         } else {
             "Repos $seconds secondes."
         }

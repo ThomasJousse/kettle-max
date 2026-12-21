@@ -2,6 +2,7 @@ package com.kettlemax.app
 
 import com.kettlemax.app.data.backup.BackupSerializer
 import com.kettlemax.app.data.backup.KettleMaxBackup
+import com.kettlemax.app.data.catalog.BenchmarkCatalog
 import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.data.catalog.ProgramCatalog
 import com.kettlemax.app.data.local.PersonalRecordEntity
@@ -10,12 +11,16 @@ import com.kettlemax.app.data.local.SavedWorkoutEntity
 import com.kettlemax.app.data.local.WorkoutSessionEntity
 import com.kettlemax.app.data.update.VersionComparator
 import com.kettlemax.app.domain.engine.ExerciseAlternativeEngine
+import com.kettlemax.app.domain.engine.MuscleFreshnessEngine
 import com.kettlemax.app.domain.engine.ProgressionEngine
+import com.kettlemax.app.domain.engine.ReadinessAdaptationEngine
 import com.kettlemax.app.domain.engine.RelativeLoad
 import com.kettlemax.app.domain.engine.WeightAdaptationEngine
 import com.kettlemax.app.domain.engine.WorkoutGeneratorEngine
 import com.kettlemax.app.domain.model.BodyZone
+import com.kettlemax.app.domain.model.DailyReadiness
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.MuscleRecoveryState
 import com.kettlemax.app.domain.model.RpeFeedback
 import com.kettlemax.app.domain.model.UserProfile
 import com.kettlemax.app.domain.model.WorkoutDuration
@@ -201,5 +206,54 @@ class KettleMaxEngineTest {
         assertTrue(VersionComparator.isNewer("2.0.0", "1.9.9"))
         assertTrue(!VersionComparator.isNewer("v1.0.0", "1.0.0"))
         assertTrue(!VersionComparator.isNewer("v0.9.5", "1.0.0"))
+    }
+
+    @Test
+    fun readinessAdaptation_reducesVolumeWhenTiredAndSwapsOverheadWhenShouldersStiff() {
+        val base = WorkoutGeneratorEngine.generateCustomWorkout(
+            weightKg = 12,
+            level = FitnessLevel.INTERMEDIATE,
+            zones = setOf(BodyZone.FULL_BODY),
+            duration = WorkoutDuration.MIN_20,
+            format = WorkoutFormat.SETS_REPS
+        )
+        val tired = ReadinessAdaptationEngine.applyReadiness(base, DailyReadiness.TIRED)
+        assertNotNull(tired.summaryNote)
+        assertTrue(tired.plan.mainSteps.first().sets < base.mainSteps.first().sets)
+
+        val stiffShoulders = ReadinessAdaptationEngine.applyReadiness(base, DailyReadiness.SHOULDERS_STIFF)
+        assertTrue(stiffShoulders.plan.mainSteps.none { it.exerciseId == "kb_overhead_press" })
+        assertTrue(stiffShoulders.plan.includeWarmup)
+    }
+
+    @Test
+    fun muscleFreshness_flagsRecentZonesFatiguedAndRecommendsFreshOnes() {
+        val now = 1_800_000_000_000L
+        val recentLower = WorkoutSessionEntity(
+            id = 1L,
+            timestampMillis = now - 6L * 3600_000L, // 6 hours ago
+            title = "Bas du corps",
+            formatName = WorkoutFormat.SETS_REPS.name,
+            levelName = FitnessLevel.BEGINNER.name,
+            zonesCsv = BodyZone.LOWER_BODY.name,
+            weightKg = 12,
+            durationSeconds = 1200,
+            totalReps = 80,
+            totalTonnageKg = 960,
+            rpeFeedback = RpeFeedback.PERFECT.name,
+            adviceHeadline = "Top"
+        )
+        val map = MuscleFreshnessEngine.computeZoneFreshness(listOf(recentLower), nowMillis = now)
+        assertEquals(MuscleRecoveryState.FATIGUED, map[BodyZone.LOWER_BODY])
+        assertEquals(MuscleRecoveryState.FRESH, map[BodyZone.UPPER_BODY])
+
+        val recommended = MuscleFreshnessEngine.recommendedFreshZones(map)
+        assertTrue(BodyZone.UPPER_BODY in recommended)
+        assertTrue(BodyZone.LOWER_BODY !in recommended)
+
+        assertEquals(5, BenchmarkCatalog.benchmarks.size)
+        BenchmarkCatalog.benchmarks.forEach { b ->
+            assertNotNull("Unknown exercise ${b.exerciseId}", ExerciseCatalog.byId[b.exerciseId])
+        }
     }
 }

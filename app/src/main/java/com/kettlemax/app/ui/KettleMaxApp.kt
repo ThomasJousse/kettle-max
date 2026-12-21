@@ -34,6 +34,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kettlemax.app.ui.benchmarks.BenchmarksScreen
 import com.kettlemax.app.ui.exercises.ExerciseDetailScreen
 import com.kettlemax.app.ui.exercises.ExercisesLibraryScreen
 import com.kettlemax.app.ui.generator.GeneratorScreen
@@ -53,6 +54,7 @@ private object Routes {
     const val EXERCISES = "exercises"
     const val PROGRESS = "progress"
     const val SETTINGS = "settings"
+    const val BENCHMARKS = "benchmarks"
     const val PROGRAM_DETAIL = "program/{programId}"
     const val EXERCISE_DETAIL = "exercise/{exerciseId}"
     const val WORKOUT_PREVIEW = "workout_preview"
@@ -80,7 +82,10 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
     val personalRecords by vm.personalRecords.collectAsStateWithLifecycle()
     val savedWorkouts by vm.savedWorkouts.collectAsStateWithLifecycle()
     val programCompletions by vm.programCompletions.collectAsStateWithLifecycle()
+    val benchmarkResults by vm.benchmarkResults.collectAsStateWithLifecycle()
     val previewPlan by vm.previewPlan.collectAsStateWithLifecycle()
+    val selectedReadiness by vm.selectedReadiness.collectAsStateWithLifecycle()
+    val readinessNote by vm.readinessNote.collectAsStateWithLifecycle()
     val pendingSummary by vm.pendingSummary.collectAsStateWithLifecycle()
     val statusMessage by vm.statusMessage.collectAsStateWithLifecycle()
     val updateState by vm.updateState.collectAsStateWithLifecycle()
@@ -182,7 +187,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                                 launchSingleTop = true
                                 restoreState = true
                             }
-                        }
+                        },
+                        onOpenBenchmarks = { navController.navigate(Routes.BENCHMARKS) }
                     )
                 }
 
@@ -204,8 +210,29 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
 
                 composable(Routes.PROGRESS) {
                     ProgressScreen(
+                        currentWeightKg = currentProfile.defaultWeightKg,
                         sessions = sessions,
-                        personalRecords = personalRecords
+                        personalRecords = personalRecords,
+                        benchmarkResults = benchmarkResults,
+                        onGenerateFreshZonesWorkout = {
+                            vm.openFreshZonesWorkout()
+                            navController.navigate(Routes.WORKOUT_PREVIEW)
+                        },
+                        onOpenBenchmarks = { navController.navigate(Routes.BENCHMARKS) }
+                    )
+                }
+
+                composable(Routes.BENCHMARKS) {
+                    BenchmarksScreen(
+                        currentWeightKg = currentProfile.defaultWeightKg,
+                        shokzAudioMode = currentProfile.shokzAudioMode,
+                        results = benchmarkResults,
+                        onBack = { navController.popBackStack() },
+                        onSaveBenchmark = { id, w, sec -> vm.saveBenchmarkResult(id, w, sec) },
+                        onUpgradeDefaultWeight = { newW ->
+                            vm.updateDefaultWeight(newW)
+                            vm.postStatusMessage("Kettlebell active passée à $newW kg !")
+                        }
                     )
                 }
 
@@ -221,6 +248,7 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                         onUpdateLevel = { vm.updateLevel(it) },
                         onUpdateDarkTheme = { vm.updateDarkTheme(it) },
                         onUpdateAudio = { voice, beeps -> vm.updateAudioSettings(voice, beeps) },
+                        onUpdateShokz = { shokzAudio, shokzVol -> vm.updateShokzSettings(shokzAudio, shokzVol) },
                         onUpdateReminders = { en, h, m, d -> vm.updateReminders(en, h, m, d) },
                         onExportJson = { vm.exportBackupJson() },
                         onImportJson = { vm.importBackupJson(it) },
@@ -263,6 +291,9 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     if (plan != null) {
                         WorkoutPreviewScreen(
                             plan = plan,
+                            selectedReadiness = selectedReadiness,
+                            readinessNote = readinessNote,
+                            onSelectReadiness = { vm.setPreviewReadiness(it) },
                             onBack = { navController.popBackStack() },
                             onChangeWeight = { vm.updatePreviewWeight(it) },
                             onToggleWarmup = { vm.togglePreviewWarmup() },
@@ -282,6 +313,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                             plan = plan,
                             initialVoiceEnabled = currentProfile.voiceCoachEnabled,
                             initialBeepsEnabled = currentProfile.beepsEnabled,
+                            shokzAudioMode = currentProfile.shokzAudioMode,
+                            shokzVolumeControl = currentProfile.shokzVolumeButtonControl,
                             onExit = { navController.popBackStack() },
                             onWorkoutFinished = { duration, reps, tonnage, logs ->
                                 vm.prepareSummary(plan, duration, reps, tonnage, logs)

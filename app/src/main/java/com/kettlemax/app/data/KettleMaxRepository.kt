@@ -2,6 +2,7 @@ package com.kettlemax.app.data
 
 import com.kettlemax.app.data.backup.BackupSerializer
 import com.kettlemax.app.data.backup.KettleMaxBackup
+import com.kettlemax.app.data.local.BenchmarkResultEntity
 import com.kettlemax.app.data.local.KettleMaxDao
 import com.kettlemax.app.data.local.PersonalRecordEntity
 import com.kettlemax.app.data.local.ProgramCompletionEntity
@@ -44,6 +45,7 @@ class KettleMaxRepository(
     val sessionsFlow: Flow<List<WorkoutSessionEntity>> = dao.observeSessions()
     val personalRecordsFlow: Flow<List<PersonalRecordEntity>> = dao.observePersonalRecords()
     val programCompletionsFlow: Flow<List<ProgramCompletionEntity>> = dao.observeProgramCompletions()
+    val benchmarkResultsFlow: Flow<List<BenchmarkResultEntity>> = dao.observeBenchmarkResults()
 
     val savedWorkoutsFlow: Flow<List<WorkoutPlan>> = dao.observeSavedWorkouts().map { list ->
         list.mapNotNull { entity ->
@@ -69,6 +71,17 @@ class KettleMaxRepository(
 
     suspend fun removeFavoriteWorkout(id: String) {
         dao.deleteSavedWorkout(id)
+    }
+
+    suspend fun saveBenchmarkResult(benchmarkId: String, weightKg: Int, timeSeconds: Int? = null) {
+        dao.upsertBenchmarkResult(
+            BenchmarkResultEntity(
+                benchmarkId = benchmarkId,
+                validatedWeightKg = weightKg,
+                bestTimeSeconds = timeSeconds,
+                achievedAtMillis = System.currentTimeMillis()
+            )
+        )
     }
 
     suspend fun logCompletedSession(
@@ -164,7 +177,8 @@ class KettleMaxRepository(
             sessions = dao.getAllSessions(),
             personalRecords = dao.getAllPersonalRecords(),
             savedWorkouts = dao.getAllSavedWorkouts(),
-            programCompletions = dao.getAllProgramCompletions()
+            programCompletions = dao.getAllProgramCompletions(),
+            benchmarks = dao.getAllBenchmarkResults()
         )
         return BackupSerializer.encode(backup)
     }
@@ -176,10 +190,12 @@ class KettleMaxRepository(
         dao.clearPersonalRecords()
         dao.clearSavedWorkouts()
         dao.clearProgramCompletions()
+        dao.clearBenchmarkResults()
         dao.insertSessions(backup.sessions)
         dao.upsertPersonalRecords(backup.personalRecords)
         dao.upsertSavedWorkouts(backup.savedWorkouts)
         dao.upsertProgramCompletions(backup.programCompletions)
+        dao.upsertBenchmarkResults(backup.benchmarks)
         return backup
     }
 

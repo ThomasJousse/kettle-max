@@ -53,3 +53,12 @@ data class ProgramCompletionEntity(
     val completedAtMillis: Long,
     val weightKg: Int
 )
+
+@Serializable
+@Entity(tableName = "benchmark_results")
+data class BenchmarkResultEntity(
+    @PrimaryKey val benchmarkId: String,
+    val validatedWeightKg: Int,
+    val bestTimeSeconds: Int? = null,
+    val achievedAtMillis: Long
+)

@@ -72,6 +72,7 @@ fun SettingsScreen(
     onUpdateLevel: (FitnessLevel) -> Unit,
     onUpdateDarkTheme: (Boolean) -> Unit,
     onUpdateAudio: (Boolean, Boolean) -> Unit,
+    onUpdateShokz: (Boolean, Boolean) -> Unit,
     onUpdateReminders: (Boolean, Int, Int, List<Int>) -> Unit,
     onExportJson: suspend () -> String,
     onImportJson: (String) -> Unit,
@@ -256,14 +257,63 @@ fun SettingsScreen(
                         onClick = {
                             testCoach.voiceEnabled = true
                             testCoach.beepsEnabled = true
+                            testCoach.shokzModeEnabled = profile.shokzAudioMode
                             testCoach.playStartBell()
-                            testCoach.speak("Kettle Max prêt ! Bras gauche, c'est parti.")
+                            testCoach.speak("Kettle Max prêt ! Bras gauche, 10 répétitions. C'est parti.")
                         },
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(8.dp))
                         Text("Tester le coach vocal")
+                    }
+                }
+            }
+
+            // Shokz Bone-Conduction Headset Optimization
+            item {
+                val btConnected = remember { testCoach.isBluetoothHeadsetConnected() }
+                SettingsCard(title = "Casque Shokz (Conduction osseuse)") {
+                    Text(
+                        text = if (btConnected) "✓ Casque Bluetooth détecté" else "Aucun casque Bluetooth connecté actuellement",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (btConnected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Profil audio Shokz (anti-coupure)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Pré-impulsion 240 ms avant la voix + débit 0,96× et bips doux sur les pommettes",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = profile.shokzAudioMode,
+                            onCheckedChange = { onUpdateShokz(it, profile.shokzVolumeButtonControl) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Contrôle mains-libres (boutons Volume)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "En séance : Volume + valide la série / passe le repos, Volume - met en Pause",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = profile.shokzVolumeButtonControl,
+                            onCheckedChange = { onUpdateShokz(profile.shokzAudioMode, it) }
+                        )
                     }
                 }
             }

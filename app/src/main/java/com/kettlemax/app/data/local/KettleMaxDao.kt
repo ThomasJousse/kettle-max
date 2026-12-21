@@ -78,4 +78,20 @@ interface KettleMaxDao {
 
     @Query("DELETE FROM program_completions")
     suspend fun clearProgramCompletions()
+
+    // Kettlebell Benchmarks
+    @Query("SELECT * FROM benchmark_results ORDER BY validatedWeightKg DESC")
+    fun observeBenchmarkResults(): Flow<List<BenchmarkResultEntity>>
+
+    @Query("SELECT * FROM benchmark_results")
+    suspend fun getAllBenchmarkResults(): List<BenchmarkResultEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBenchmarkResult(result: BenchmarkResultEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBenchmarkResults(results: List<BenchmarkResultEntity>)
+
+    @Query("DELETE FROM benchmark_results")
+    suspend fun clearBenchmarkResults()
 }
