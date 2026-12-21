@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Pause
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material3.AlertDialog
@@ -61,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kettlemax.app.audio.HardwareControlAction
 import com.kettlemax.app.audio.HardwareControlBus
+import com.kettlemax.app.audio.MediaMusicController
 import com.kettlemax.app.audio.WorkoutAudioCoach
 import com.kettlemax.app.data.ExercisePerformanceLog
 import com.kettlemax.app.data.catalog.ExerciseCatalog
@@ -128,6 +131,14 @@ fun WorkoutPlayerScreen(
             beepsEnabled = initialBeepsEnabled,
             shokzModeEnabled = shokzAudioMode
         )
+    }
+    val musicController = remember { MediaMusicController(context) }
+    var isMusicActive by remember { mutableStateOf(musicController.isMusicPlaying()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            isMusicActive = musicController.isMusicPlaying()
+            delay(2000L)
+        }
     }
     val bluetoothConnected = remember { audioCoach.isBluetoothHeadsetConnected() }
     DisposableEffect(Unit) {
@@ -497,6 +508,74 @@ fun WorkoutPlayerScreen(
                             methodSummary = "Appuie sur « Tempo » pour basculer entre Normal, 3-1-1 (3s descente, 1s pause, 1s montée) et 4-2-1 (4s descente, 2s pause, 1s montée), dictés à la voix dans ton Shokz.",
                             scientificBenefit = selectedTempo.scientificExplanation,
                             iconSize = 16.dp
+                        )
+                    }
+                }
+            }
+        }
+
+        // Slim integrated Music Mini-Controller (Spotify / YouTube Music / Deezer)
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = if (isMusicActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (isMusicActive) "Musique en cours" else "Contrôle musique",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isMusicActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { musicController.previousTrack() },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SkipPrevious,
+                            contentDescription = "Piste précédente",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            musicController.playPause()
+                            isMusicActive = !isMusicActive
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isMusicActive) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = "Lecture / Pause musique",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { musicController.nextTrack() },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SkipNext,
+                            contentDescription = "Piste suivante",
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
