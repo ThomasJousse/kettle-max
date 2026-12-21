@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -23,6 +25,12 @@ class UserPreferencesRepository(private val context: Context) {
     private object Keys {
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val DEFAULT_WEIGHT_KG = intPreferencesKey("default_weight_kg")
+        val DEFAULT_WEIGHT_EXACT = doublePreferencesKey("default_weight_exact")
+        val ADJUSTABLE_KB_MODE = booleanPreferencesKey("adjustable_kb_mode")
+        val PLATES_2KG = intPreferencesKey("plates_2kg")
+        val PLATES_1KG = intPreferencesKey("plates_1kg")
+        val PLATES_05KG = intPreferencesKey("plates_05kg")
+        val TWO_BLOCK_MODE = booleanPreferencesKey("two_block_mode")
         val LEVEL = stringPreferencesKey("level")
         val PREFERRED_DURATION = intPreferencesKey("preferred_duration")
         val ACTIVE_PROGRAM_ID = stringPreferencesKey("active_program_id")
@@ -42,10 +50,18 @@ class UserPreferencesRepository(private val context: Context) {
         val parsedLevel = runCatching { FitnessLevel.valueOf(levelName) }.getOrDefault(FitnessLevel.BEGINNER)
         val daysCsv = prefs[Keys.REMINDER_DAYS] ?: "1,3,5"
         val parsedDays = daysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.ifEmpty { listOf(1, 3, 5) }
+        val exactWeight = prefs[Keys.DEFAULT_WEIGHT_EXACT] ?: (prefs[Keys.DEFAULT_WEIGHT_KG] ?: 12).toDouble()
 
         UserProfile(
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
-            defaultWeightKg = prefs[Keys.DEFAULT_WEIGHT_KG] ?: 12,
+            defaultWeightKg = exactWeight,
+            adjustableKbMode = prefs[Keys.ADJUSTABLE_KB_MODE] ?: true,
+            plateInventory = PlateInventory(
+                plates2kg = prefs[Keys.PLATES_2KG] ?: 0,
+                plates1kg = prefs[Keys.PLATES_1KG] ?: 0,
+                plates05kg = prefs[Keys.PLATES_05KG] ?: 0
+            ),
+            twoBlockModeEnabled = prefs[Keys.TWO_BLOCK_MODE] ?: true,
             level = parsedLevel,
             preferredDurationMin = prefs[Keys.PREFERRED_DURATION] ?: 20,
             activeProgramId = prefs[Keys.ACTIVE_PROGRAM_ID] ?: "prog_beginner_foundations",
@@ -66,7 +82,13 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun saveProfile(profile: UserProfile) {
         context.kettleMaxDataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_DONE] = profile.onboardingCompleted
-            prefs[Keys.DEFAULT_WEIGHT_KG] = profile.defaultWeightKg
+            prefs[Keys.DEFAULT_WEIGHT_KG] = profile.defaultWeightKg.toInt()
+            prefs[Keys.DEFAULT_WEIGHT_EXACT] = profile.defaultWeightKg
+            prefs[Keys.ADJUSTABLE_KB_MODE] = profile.adjustableKbMode
+            prefs[Keys.PLATES_2KG] = profile.plateInventory.plates2kg
+            prefs[Keys.PLATES_1KG] = profile.plateInventory.plates1kg
+            prefs[Keys.PLATES_05KG] = profile.plateInventory.plates05kg
+            prefs[Keys.TWO_BLOCK_MODE] = profile.twoBlockModeEnabled
             prefs[Keys.LEVEL] = profile.level.name
             prefs[Keys.PREFERRED_DURATION] = profile.preferredDurationMin
             prefs[Keys.ACTIVE_PROGRAM_ID] = profile.activeProgramId

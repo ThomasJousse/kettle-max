@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProgramCompletionEntity::class,
         BenchmarkResultEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class KettleMaxDatabase : RoomDatabase() {
@@ -41,6 +41,15 @@ abstract class KettleMaxDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `workout_sessions` ADD COLUMN `exactWeightKg` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `personal_records` ADD COLUMN `exactMaxWeightKg` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `program_completions` ADD COLUMN `exactWeightKg` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `benchmark_results` ADD COLUMN `exactWeightKg` REAL NOT NULL DEFAULT 0.0")
+            }
+        }
+
         fun getInstance(context: Context): KettleMaxDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -48,7 +57,7 @@ abstract class KettleMaxDatabase : RoomDatabase() {
                     KettleMaxDatabase::class.java,
                     "kettle_max.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

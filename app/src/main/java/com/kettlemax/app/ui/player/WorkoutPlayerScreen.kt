@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Headphones
@@ -45,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +64,9 @@ import com.kettlemax.app.audio.HardwareControlBus
 import com.kettlemax.app.audio.WorkoutAudioCoach
 import com.kettlemax.app.data.ExercisePerformanceLog
 import com.kettlemax.app.data.catalog.ExerciseCatalog
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.model.ExercisePhase
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.WeightTier
 import com.kettlemax.app.domain.model.WorkoutExerciseStep
 import com.kettlemax.app.domain.model.WorkoutFormat
@@ -85,6 +89,8 @@ private enum class PlayerState {
 @Composable
 fun WorkoutPlayerScreen(
     plan: WorkoutPlan,
+    adjustableMode: Boolean,
+    plateInventory: PlateInventory,
     initialVoiceEnabled: Boolean,
     initialBeepsEnabled: Boolean,
     shokzAudioMode: Boolean,
@@ -145,19 +151,21 @@ fun WorkoutPlayerScreen(
     var showExitDialog by remember { mutableStateOf(false) }
 
     val currentBlock = blocks.getOrNull(currentIndex)
+    val isPlateChangeBlock = currentBlock?.step?.isPlateChangeStep == true
     val currentExercise = remember(currentBlock) {
-        currentBlock?.let { ExerciseCatalog.findById(it.step.exerciseId) }
+        if (currentBlock == null || currentBlock.step.isPlateChangeStep) null
+        else ExerciseCatalog.findById(currentBlock.step.exerciseId)
     }
 
-    // Live adjustable reps & weight for the current set
+    // Live adjustable reps & weight for the current set (0.5 kg precision in adjustable mode!)
     var liveReps by remember(currentIndex) {
         mutableIntStateOf(currentBlock?.step?.reps ?: 10)
     }
     var liveWeightKg by remember(currentIndex) {
-        mutableIntStateOf(currentBlock?.step?.weightKg ?: plan.weightKg)
+        mutableDoubleStateOf(currentBlock?.step?.weightKg ?: plan.weightKg)
     }
 
-    // Countdown timer for timed work blocks, EMOM, or rest periods
+    // Countdown timer for timed work blocks, EMOM, plate change, or rest periods
     var remainingSeconds by remember(currentIndex, playerState) {
         val initial = when {
             currentBlock == null -> 0
@@ -169,17 +177,17 @@ fun WorkoutPlayerScreen(
         mutableIntStateOf(initial)
     }
 
-    // Performance accumulator
-    val loggedSets = remember { mutableStateListOf<Triple<String, Int, Int>>() } // exerciseId, reps, weightKg
+    // Performance accumulator: (exerciseId, reps, exactWeightKg)
+    val loggedSets = remember { mutableStateListOf<Triple<String, Int, Double>>() }
 
     fun finishWorkoutNow() {
         audioCoach.announceWorkoutComplete()
         val totalReps = loggedSets.sumOf { it.second }
-        val totalTonnage = loggedSets.sumOf { it.second * it.third }
+        val totalTonnage = loggedSets.sumOf { (it.second * it.third).toInt() }
         val groupedLogs = loggedSets.groupBy { it.first }.map { (exId, entries) ->
-            val maxW = entries.maxOfOrNull { it.third } ?: 0
-            val bestReps = entries.filter { it.third == maxW }.maxOfOrNull { it.second } ?: 0
-            val vol = entries.sumOf { it.second * it.third }
+            val maxW = entries.maxOfOrNull { it.third } ?: 0.0
+            val bestReps = entries.filter { kotlin.math.abs(it.third - maxW) < 0.01 }.maxOfOrNull { it.second } ?: 0
+            val vol = entries.sumOf { (it.second * it.third).toInt() }
             ExercisePerformanceLog(exId, maxW, bestReps, vol)
         }
         onWorkoutFinished(
@@ -192,7 +200,7 @@ fun WorkoutPlayerScreen(
 
     fun recordCurrentSet() {
         val blk = blocks.getOrNull(currentIndex) ?: return
-        if (blk.step.phase == ExercisePhase.MAIN) {
+        if (blk.step.phase == ExercisePhase.MAIN && !blk.step.isPlateChangeStep) {
             val effectiveReps = if (blk.step.isTimed) {
                 ((blk.step.workSeconds ?: 30) / 3).coerceAtLeast(4)
             } else {
@@ -210,12 +218,17 @@ fun WorkoutPlayerScreen(
             currentIndex += 1
             playerState = PlayerState.WORK
             val nextBlock = blocks[currentIndex]
-            val nextEx = ExerciseCatalog.findById(nextBlock.step.exerciseId)
-            if (prevBlock.step.exerciseId == nextBlock.step.exerciseId && nextBlock.sideLabel != null && prevBlock.sideLabel != nextBlock.sideLabel) {
-                audioCoach.announceSideSwitch(nextBlock.sideLabel)
+            if (nextBlock.step.isPlateChangeStep) {
+                audioCoach.playRestBell()
+                audioCoach.speak("Changement de disques. ${nextBlock.step.plateChangeInstruction.orEmpty()} Tu as 60 secondes.")
             } else {
-                val hint = if (nextBlock.step.isTimed) "${nextBlock.step.workSeconds ?: 35} secondes" else "${nextBlock.step.reps} répétitions"
-                audioCoach.announceExerciseStart(nextEx.name, nextBlock.sideLabel, hint)
+                val nextEx = ExerciseCatalog.findById(nextBlock.step.exerciseId)
+                if (prevBlock.step.exerciseId == nextBlock.step.exerciseId && nextBlock.sideLabel != null && prevBlock.sideLabel != nextBlock.sideLabel) {
+                    audioCoach.announceSideSwitch(nextBlock.sideLabel)
+                } else {
+                    val hint = if (nextBlock.step.isTimed) "${nextBlock.step.workSeconds ?: 35} secondes" else "${nextBlock.step.reps} répétitions"
+                    audioCoach.announceExerciseStart(nextEx.name, nextBlock.sideLabel, hint)
+                }
             }
         }
     }
@@ -225,7 +238,7 @@ fun WorkoutPlayerScreen(
         recordCurrentSet()
         if (currentIndex + 1 >= blocks.size) {
             finishWorkoutNow()
-        } else if (blk.restAfterSeconds > 0) {
+        } else if (blk.restAfterSeconds > 0 && !blocks[currentIndex + 1].step.isPlateChangeStep) {
             playerState = PlayerState.REST
             val nextEx = ExerciseCatalog.findById(blocks[currentIndex + 1].step.exerciseId)
             audioCoach.announceRest(blk.restAfterSeconds, nextEx.name)
@@ -239,7 +252,9 @@ fun WorkoutPlayerScreen(
         HardwareControlBus.actions.collect { action ->
             when (action) {
                 HardwareControlAction.COMPLETE_OR_SKIP -> {
-                    if (playerState == PlayerState.WORK) {
+                    if (isPlateChangeBlock) {
+                        moveToNextBlock()
+                    } else if (playerState == PlayerState.WORK && currentExercise != null) {
                         completeWorkBlock()
                     } else {
                         moveToNextBlock()
@@ -303,7 +318,9 @@ fun WorkoutPlayerScreen(
                 audioCoach.speak("Mi-temps !")
             }
             if (remainingSeconds <= 0) {
-                if (playerState == PlayerState.WORK) {
+                if (isPlateChangeBlock) {
+                    moveToNextBlock()
+                } else if (playerState == PlayerState.WORK && currentExercise != null) {
                     completeWorkBlock()
                 } else {
                     moveToNextBlock()
@@ -313,15 +330,15 @@ fun WorkoutPlayerScreen(
         }
     }
 
-    if (currentBlock == null || currentExercise == null) {
+    if (currentBlock == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Button(onClick = onExit) { Text("Retour") }
         }
         return
     }
 
-    val nextExerciseName = blocks.getOrNull(currentIndex + 1)?.let {
-        ExerciseCatalog.findById(it.step.exerciseId).name
+    val nextExerciseName = blocks.getOrNull(currentIndex + 1)?.let { next ->
+        if (next.step.isPlateChangeStep) "Changement de disques" else ExerciseCatalog.findById(next.step.exerciseId).name
     }
 
     Column(
@@ -444,7 +461,83 @@ fun WorkoutPlayerScreen(
             }
         }
 
-        if (playerState == PlayerState.WORK) {
+        if (isPlateChangeBlock) {
+            // DEDICATED DECATHLON 12-24 KG PLATE CHANGE TRANSITION SCREEN
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Build,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(56.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "CHANGEMENT DE DISQUES",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = formatClock(remainingSeconds),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(16.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = currentBlock.step.plateChangeInstruction.orEmpty(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center
+                        )
+                        if (currentBlock.step.adaptationNote != null) {
+                            Text(
+                                text = currentBlock.step.adaptationNote,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { remainingSeconds += 30 }) { Text("+30s") }
+                }
+            }
+            Button(
+                onClick = { moveToNextBlock() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("DISQUES VERROUILLÉS · CONTINUER", fontWeight = FontWeight.ExtraBold)
+            }
+        } else if (playerState == PlayerState.WORK && currentExercise != null) {
             // WORK PHASE UI
             Column(
                 modifier = Modifier.weight(1f),
@@ -492,7 +585,7 @@ fun WorkoutPlayerScreen(
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                text = "$liveWeightKg kg",
+                                text = AdjustableKettlebellEngine.formatKg(liveWeightKg),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -550,9 +643,21 @@ fun WorkoutPlayerScreen(
                         }
                         LiveStepperChip(
                             label = "Poids",
-                            value = "$liveWeightKg kg",
-                            onMinus = { liveWeightKg = WeightTier.fromKg(liveWeightKg).previousTier().kg },
-                            onPlus = { liveWeightKg = WeightTier.fromKg(liveWeightKg).nextTier().kg },
+                            value = AdjustableKettlebellEngine.formatKg(liveWeightKg),
+                            onMinus = {
+                                liveWeightKg = if (adjustableMode) {
+                                    (liveWeightKg - 0.5).coerceAtLeast(AdjustableKettlebellEngine.BASE_KG)
+                                } else {
+                                    WeightTier.fromKg(liveWeightKg.toInt()).previousTier().kg.toDouble()
+                                }
+                            },
+                            onPlus = {
+                                liveWeightKg = if (adjustableMode) {
+                                    (liveWeightKg + 0.5).coerceAtMost(AdjustableKettlebellEngine.MAX_KG)
+                                } else {
+                                    WeightTier.fromKg(liveWeightKg.toInt()).nextTier().kg.toDouble()
+                                }
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -813,13 +918,17 @@ private fun buildExecutionQueue(plan: WorkoutPlan): List<FlattenedPlayerBlock> =
     when (plan.format) {
         WorkoutFormat.SETS_REPS -> {
             plan.mainSteps.forEach { step ->
-                val ex = ExerciseCatalog.findById(step.exerciseId)
-                for (s in 1..step.sets) {
-                    if (ex.isUnilateral) {
-                        add(FlattenedPlayerBlock(step, s, step.sets, "Bras Gauche", 0))
-                        add(FlattenedPlayerBlock(step, s, step.sets, "Bras Droit", step.restSeconds))
-                    } else {
-                        add(FlattenedPlayerBlock(step, s, step.sets, null, step.restSeconds))
+                if (step.isPlateChangeStep) {
+                    add(FlattenedPlayerBlock(step, 1, 1, null, 0))
+                } else {
+                    val ex = ExerciseCatalog.findById(step.exerciseId)
+                    for (s in 1..step.sets) {
+                        if (ex.isUnilateral) {
+                            add(FlattenedPlayerBlock(step, s, step.sets, "Bras Gauche", 0))
+                            add(FlattenedPlayerBlock(step, s, step.sets, "Bras Droit", step.restSeconds))
+                        } else {
+                            add(FlattenedPlayerBlock(step, s, step.sets, null, step.restSeconds))
+                        }
                     }
                 }
             }

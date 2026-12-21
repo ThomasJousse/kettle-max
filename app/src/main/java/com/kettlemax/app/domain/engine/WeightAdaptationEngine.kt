@@ -20,38 +20,42 @@ object WeightAdaptationEngine {
     /**
      * Evaluates whether [weightKg] is light, moderate, or heavy for the given [level] and [exercise].
      */
-    fun classifyLoad(weightKg: Int, level: FitnessLevel, exercise: Exercise): RelativeLoad {
+    fun classifyLoad(weightKg: Double, level: FitnessLevel, exercise: Exercise): RelativeLoad {
         if (exercise.phase != ExercisePhase.MAIN) return RelativeLoad.MODERATE
 
-        val isUpperStrict = exercise.pattern == MovementPattern.PUSH ||
-            exercise.id == "kb_half_tgu" ||
-            exercise.id == "kb_turkish_get_up" ||
-            exercise.id == "kb_halo"
+        val isUpperStrict = isUpperStrictExercise(exercise)
 
         val baseModerate = when (level) {
-            FitnessLevel.BEGINNER -> if (isUpperStrict) 8 else 12
-            FitnessLevel.INTERMEDIATE -> if (isUpperStrict) 12 else 16
-            FitnessLevel.ADVANCED -> if (isUpperStrict) 16 else 24
+            FitnessLevel.BEGINNER -> if (isUpperStrict) 8.5 else 12.0
+            FitnessLevel.INTERMEDIATE -> if (isUpperStrict) 13.0 else 16.5
+            FitnessLevel.ADVANCED -> if (isUpperStrict) 18.0 else 22.0
         }
 
         return when {
-            weightKg <= (baseModerate * 0.72f).roundToInt() -> RelativeLoad.LIGHT
-            weightKg >= (baseModerate * 1.35f).roundToInt() -> RelativeLoad.HEAVY
+            weightKg <= baseModerate * 0.75 -> RelativeLoad.LIGHT
+            weightKg >= baseModerate * 1.32 -> RelativeLoad.HEAVY
             else -> RelativeLoad.MODERATE
         }
     }
 
+    fun isUpperStrictExercise(exercise: Exercise): Boolean =
+        exercise.pattern == MovementPattern.PUSH ||
+            exercise.id == "kb_half_tgu" ||
+            exercise.id == "kb_turkish_get_up" ||
+            exercise.id == "kb_halo"
+
     /**
      * Adapts an exercise step (possibly swapping to a safer heavy variant or harder light variant)
-     * according to selected weight, level, and workout format.
+     * according to selected [weightKg], [level], [format], and optional Decathlon 12 kg floor protection.
      */
     fun adaptStep(
         exercise: Exercise,
-        weightKg: Int,
+        weightKg: Double,
         level: FitnessLevel,
         format: WorkoutFormat,
         baseSets: Int,
-        allowVariantSwap: Boolean = true
+        allowVariantSwap: Boolean = true,
+        adjustableBase12Floor: Boolean = false
     ): WorkoutExerciseStep {
         if (exercise.phase != ExercisePhase.MAIN) {
             return WorkoutExerciseStep(
@@ -62,7 +66,7 @@ object WeightAdaptationEngine {
                 workSeconds = exercise.defaultWorkSeconds,
                 restSeconds = exercise.defaultRestSeconds,
                 isTimed = true,
-                weightKg = 0,
+                weightKg = 0.0,
                 adaptationNote = null
             )
         }
@@ -70,21 +74,54 @@ object WeightAdaptationEngine {
         val relativeLoad = classifyLoad(weightKg, level, exercise)
         var selected = exercise
         var note: String? = null
+        val weightLabel = AdjustableKettlebellEngine.formatKg(weightKg)
 
-        if (allowVariantSwap) {
+        // Base 12 kg Beginner Floor Protection (Decathlon 12-24 kg cannot go below 12 kg)
+        if (allowVariantSwap && adjustableBase12Floor && level == FitnessLevel.BEGINNER && weightKg >= 12.0) {
+            when (exercise.id) {
+                "kb_overhead_press" -> {
+                    val pushPress = ExerciseCatalog.byId["kb_push_press"]
+                    if (pushPress != null) {
+                        selected = pushPress
+                        note = "Plancher 12 kg : Push Press (descente lente 3s) pour bâtir la force du Strict Press"
+                    }
+                }
+                "kb_turkish_get_up" -> {
+                    val halfTgu = ExerciseCatalog.byId["kb_half_tgu"]
+                    if (halfTgu != null) {
+                        selected = halfTgu
+                        note = "Plancher 12 kg : commence par 1 rep à vide puis Demi-TGU à $weightLabel"
+                    }
+                }
+                "kb_bottoms_up_press" -> {
+                    val floorPress = ExerciseCatalog.byId["kb_floor_press"]
+                    if (floorPress != null) {
+                        selected = floorPress
+                        note = "Plancher 12 kg : Floor Press sécuritaire (plus stable qu'une cloche ajustable en Bottoms-Up)"
+                    }
+                }
+            }
+        }
+
+        if (note == null && allowVariantSwap) {
             if (relativeLoad == RelativeLoad.HEAVY && exercise.heavyFallbackId != null && weightKg > exercise.recommendedWeightMaxKg - 4) {
                 val fallback = ExerciseCatalog.byId[exercise.heavyFallbackId]
                 if (fallback != null) {
                     selected = fallback
-                    note = "Variante adaptée à $weightKg kg (sécurité articulaire vs ${exercise.name})"
+                    note = "Variante adaptée à $weightLabel (sécurité articulaire vs ${exercise.name})"
                 }
             } else if (relativeLoad == RelativeLoad.LIGHT && exercise.lightProgressionId != null && level != FitnessLevel.BEGINNER) {
                 val progression = ExerciseCatalog.byId[exercise.lightProgressionId]
                 if (progression != null && progression.minLevel.ordinal <= level.ordinal) {
                     selected = progression
-                    note = "Variante plus exigeante choisie pour maximiser le stimulus à $weightKg kg"
+                    note = "Variante plus exigeante choisie pour maximiser le stimulus à $weightLabel"
                 }
             }
+        }
+
+        // Safety reminder for Bottoms-Up with adjustable shell
+        if (selected.id == "kb_bottoms_up_press" && adjustableBase12Floor) {
+            note = "Vérifie bien le verrouillage de la cloche ajustable avant le Bottoms-Up ($weightLabel)"
         }
 
         val isCarry = selected.id == "kb_suitcase_carry" || selected.id == "kb_rack_carry"
@@ -120,7 +157,7 @@ object WeightAdaptationEngine {
                 RelativeLoad.HEAVY -> 25
             }
             format == WorkoutFormat.CIRCUIT_HIIT -> when {
-                selected.id == "kb_snatch" || selected.id == "kb_high_pull" -> 20 // Protocole inspiré Falatic 2015
+                selected.id == "kb_snatch" || selected.id == "kb_high_pull" -> 20
                 relativeLoad == RelativeLoad.HEAVY -> 30
                 relativeLoad == RelativeLoad.LIGHT -> 40
                 else -> 35
@@ -129,7 +166,6 @@ object WeightAdaptationEngine {
             else -> null
         }
 
-        // Rest intervals informed by Schoenfeld et al. (2016) for strength vs Falatic/Farrar for conditioning
         val adaptedRestSeconds = when (format) {
             WorkoutFormat.SETS_REPS -> when (relativeLoad) {
                 RelativeLoad.HEAVY -> (selected.defaultRestSeconds + 30).coerceIn(90, 150)
@@ -141,7 +177,7 @@ object WeightAdaptationEngine {
                 RelativeLoad.MODERATE -> 25
                 RelativeLoad.LIGHT -> 20
             }
-            WorkoutFormat.EMOM -> 0 // Repos = reste de la minute
+            WorkoutFormat.EMOM -> 0
             WorkoutFormat.COMPLEX -> when (relativeLoad) {
                 RelativeLoad.HEAVY -> 120
                 RelativeLoad.MODERATE -> 90
@@ -151,9 +187,9 @@ object WeightAdaptationEngine {
 
         if (note == null) {
             note = when (relativeLoad) {
-                RelativeLoad.LIGHT -> "Charge légère ($weightKg kg) : volume augmenté & tempo contrôlé"
-                RelativeLoad.MODERATE -> "Charge optimale ($weightKg kg) : équilibre force & technique"
-                RelativeLoad.HEAVY -> "Charge lourde ($weightKg kg) : reps réduites, repos longs (Schoenfeld 2016)"
+                RelativeLoad.LIGHT -> "Charge légère ($weightLabel) : volume augmenté & tempo contrôlé"
+                RelativeLoad.MODERATE -> "Charge optimale ($weightLabel) : équilibre force & technique"
+                RelativeLoad.HEAVY -> "Charge lourde ($weightLabel) : reps réduites, repos longs (Schoenfeld 2016)"
             }
         }
 

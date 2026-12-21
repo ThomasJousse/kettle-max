@@ -156,6 +156,25 @@ data class Exercise(
 )
 
 @Serializable
+data class PlateInventory(
+    val plates2kg: Int = 0,
+    val plates1kg: Int = 0,
+    val plates05kg: Int = 0
+) {
+    val maxAchievableKg: Double
+        get() = (12.0 + plates2kg * 2.0 + plates1kg * 1.0 + plates05kg * 0.5).coerceAtMost(24.0)
+
+    val hasAdditionalPlates: Boolean
+        get() = plates2kg > 0 || plates1kg > 0 || plates05kg > 0
+
+    companion object {
+        val BASE_ONLY = PlateInventory(0, 0, 0)
+        val STARTER_KIT_20KG = PlateInventory(plates2kg = 3, plates1kg = 1, plates05kg = 2)
+        val FULL_KIT_24KG = PlateInventory(plates2kg = 5, plates1kg = 1, plates05kg = 2)
+    }
+}
+
+@Serializable
 data class WorkoutExerciseStep(
     val exerciseId: String,
     val phase: ExercisePhase,
@@ -164,8 +183,10 @@ data class WorkoutExerciseStep(
     val workSeconds: Int? = null,
     val restSeconds: Int,
     val isTimed: Boolean = false,
-    val weightKg: Int,
-    val adaptationNote: String? = null
+    val weightKg: Double,
+    val adaptationNote: String? = null,
+    val isPlateChangeStep: Boolean = false,
+    val plateChangeInstruction: String? = null
 )
 
 @Serializable
@@ -177,7 +198,8 @@ data class WorkoutPlan(
     val programWeek: Int? = null,
     val programDay: Int? = null,
     val level: FitnessLevel,
-    val weightKg: Int,
+    val weightKg: Double,
+    val secondaryWeightKg: Double? = null,
     val zones: List<BodyZone>,
     val durationMinutes: Int,
     val format: WorkoutFormat,
@@ -199,7 +221,7 @@ data class WorkoutPlan(
     }
 
     fun estimatedTonnageKg(exercisesById: Map<String, Exercise>): Int {
-        return mainSteps.sumOf { step ->
+        return mainSteps.filterNot { it.isPlateChangeStep }.sumOf { step ->
             val ex = exercisesById[step.exerciseId]
             val sideMultiplier = if (ex?.isUnilateral == true) 2 else 1
             val effectiveReps = if (step.isTimed) {
@@ -207,7 +229,7 @@ data class WorkoutPlan(
             } else {
                 step.reps
             }
-            step.sets * effectiveReps * sideMultiplier * step.weightKg
+            (step.sets * effectiveReps * sideMultiplier * step.weightKg).toInt()
         }
     }
 }
@@ -255,7 +277,7 @@ enum class RpeFeedback(val label: String, val subtitle: String, val score: Int) 
 data class ProgressionAdvice(
     val headline: String,
     val detail: String,
-    val suggestedNextWeightKg: Int,
+    val suggestedNextWeightKg: Double,
     val suggestedRepsDelta: Int
 )
 
@@ -288,7 +310,10 @@ enum class MuscleRecoveryState(val label: String) {
 @Serializable
 data class UserProfile(
     val onboardingCompleted: Boolean = false,
-    val defaultWeightKg: Int = 12,
+    val defaultWeightKg: Double = 12.0,
+    val adjustableKbMode: Boolean = true,
+    val plateInventory: PlateInventory = PlateInventory.BASE_ONLY,
+    val twoBlockModeEnabled: Boolean = true,
     val level: FitnessLevel = FitnessLevel.BEGINNER,
     val preferredDurationMin: Int = 20,
     val activeProgramId: String = "prog_beginner_foundations",

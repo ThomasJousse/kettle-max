@@ -20,9 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -53,6 +54,7 @@ import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.data.local.BenchmarkResultEntity
 import com.kettlemax.app.data.local.PersonalRecordEntity
 import com.kettlemax.app.data.local.WorkoutSessionEntity
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.engine.MuscleFreshnessEngine
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.MuscleRecoveryState
@@ -68,7 +70,8 @@ import java.util.Locale
 
 @Composable
 fun ProgressScreen(
-    currentWeightKg: Int,
+    currentWeightKg: Double,
+    adjustableMode: Boolean,
     sessions: List<WorkoutSessionEntity>,
     personalRecords: List<PersonalRecordEntity>,
     benchmarkResults: List<BenchmarkResultEntity>,
@@ -91,7 +94,7 @@ fun ProgressScreen(
 
     val validatedBenchmarks = remember(benchmarkResults, currentWeightKg) {
         val byId = benchmarkResults.associateBy { it.benchmarkId }
-        BenchmarkCatalog.benchmarks.count { (byId[it.id]?.validatedWeightKg ?: 0) >= currentWeightKg }
+        BenchmarkCatalog.benchmarks.count { (byId[it.id]?.displayWeightKg ?: 0.0) >= currentWeightKg - 0.05 }
     }
 
     val zoneDistribution = remember(sessions) {
@@ -179,13 +182,20 @@ fun ProgressScreen(
                         Column {
                             Text("Standards & Paliers Kettlebell", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "$validatedBenchmarks / 3 standards validés à $currentWeightKg kg · Ouvrir les tests",
+                                text = "$validatedBenchmarks / 3 standards validés à ${AdjustableKettlebellEngine.formatKg(currentWeightKg)} · Ouvrir les tests",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
+            }
+        }
+
+        // Route 12 -> 24 kg Decathlon Adjustable Tracker
+        if (adjustableMode) {
+            item {
+                Route12To24Card(personalRecords = personalRecords)
             }
         }
 
@@ -335,7 +345,7 @@ fun ProgressScreen(
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Text(
-                                    text = "${pr.maxWeightKg} kg × ${pr.maxRepsAtMaxWeight}",
+                                    text = "${AdjustableKettlebellEngine.formatKg(pr.displayMaxWeightKg)} × ${pr.maxRepsAtMaxWeight}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -343,7 +353,7 @@ fun ProgressScreen(
                             }
                         }
                         LinearProgressIndicator(
-                            progress = { (pr.maxWeightKg / 32f).coerceIn(0.08f, 1f) },
+                            progress = { (pr.displayMaxWeightKg.toFloat() / 24f).coerceIn(0.08f, 1f) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(5.dp)
@@ -409,7 +419,7 @@ fun ProgressScreen(
                         }
                         Text(session.title, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "${session.weightKg} kg · ${session.durationSeconds / 60} min · ${session.totalReps} reps · ${session.totalTonnageKg} kg soulevés",
+                            text = "${AdjustableKettlebellEngine.formatKg(session.displayWeightKg)} · ${session.durationSeconds / 60} min · ${session.totalReps} reps · ${session.totalTonnageKg} kg soulevés",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -619,6 +629,83 @@ private fun LegendDot(label: String, color: Color) {
 }
 
 @Composable
+private fun Route12To24Card(personalRecords: List<PersonalRecordEntity>) {
+    val prById = remember(personalRecords) { personalRecords.associateBy { it.exerciseId } }
+    val pillars = listOf(
+        "kb_swing_two_hand" to "Kettlebell Swing (2 mains)",
+        "kb_goblet_squat" to "Goblet Squat",
+        "kb_overhead_press" to "Développé Militaire Strict",
+        "kb_single_arm_row" to "Rowing Bûcheron",
+        "kb_turkish_get_up" to "Turkish Get-Up"
+    )
+    val avgProgress = pillars.map { (id, _) ->
+        val w = prById[id]?.displayMaxWeightKg ?: 0.0
+        if (w <= 0.0) 0f else ((w - 12.0) / 12.0).toFloat().coerceIn(0.05f, 1f)
+    }.average().toFloat()
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Route 12 → 24 kg (Decathlon)", style = MaterialTheme.typography.titleMedium)
+                }
+                Text(
+                    text = "${(avgProgress * 100).toInt()} %",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Text(
+                text = "Progression au demi-kilo sur les 5 mouvements piliers pour saturer ta kettlebell ajustable.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            pillars.forEach { (id, label) ->
+                val pr = prById[id]
+                val w = pr?.displayMaxWeightKg ?: 0.0
+                val frac = if (w <= 0.0) 0f else ((w - 12.0) / 12.0).toFloat().coerceIn(0.08f, 1f)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = if (w > 0.0) "${AdjustableKettlebellEngine.formatKg(w)} / 24 kg" else "Pas encore loggé",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (w > 0.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { frac },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TonnageTrendCard(sessions: List<WorkoutSessionEntity>) {
     val chronological = remember(sessions) {
         sessions.take(12).reversed()
@@ -644,7 +731,7 @@ private fun TonnageTrendCard(sessions: List<WorkoutSessionEntity>) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Text("Courbe de tonnage par séance", style = MaterialTheme.typography.titleMedium)
                 }
                 if (chronological.isNotEmpty()) {

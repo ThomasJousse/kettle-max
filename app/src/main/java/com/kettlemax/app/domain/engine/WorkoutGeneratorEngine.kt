@@ -3,8 +3,10 @@ package com.kettlemax.app.domain.engine
 import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.Exercise
+import com.kettlemax.app.domain.model.ExercisePhase
 import com.kettlemax.app.domain.model.FitnessLevel
 import com.kettlemax.app.domain.model.MovementPattern
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.ProgramSessionTemplate
 import com.kettlemax.app.domain.model.TrainingProgram
 import com.kettlemax.app.domain.model.WorkoutDuration
@@ -12,33 +14,37 @@ import com.kettlemax.app.domain.model.WorkoutExerciseStep
 import com.kettlemax.app.domain.model.WorkoutFormat
 import com.kettlemax.app.domain.model.WorkoutPlan
 import java.util.UUID
+import kotlin.math.abs
 
 object WorkoutGeneratorEngine {
 
     /**
      * Instantiates a concrete [WorkoutPlan] from a program session template,
-     * dynamically adapting every step to the user's selected [weightKg] and [level].
+     * dynamically adapting every step to the user's selected [weightKg], [level],
+     * and optional Decathlon 12-24 kg 2-block plate-change optimization.
      */
     fun buildFromProgramSession(
         program: TrainingProgram,
         session: ProgramSessionTemplate,
-        weightKg: Int,
+        weightKg: Double,
         level: FitnessLevel = program.level,
         includeWarmup: Boolean = true,
-        includeCooldown: Boolean = true
+        includeCooldown: Boolean = true,
+        adjustableMode: Boolean = false,
+        plateInventory: PlateInventory = PlateInventory.BASE_ONLY,
+        twoBlockMode: Boolean = false
     ): WorkoutPlan {
-        val mainSteps = session.exerciseIds.mapNotNull { id ->
-            ExerciseCatalog.byId[id]?.let { exercise ->
-                WeightAdaptationEngine.adaptStep(
-                    exercise = exercise,
-                    weightKg = weightKg,
-                    level = level,
-                    format = session.format,
-                    baseSets = session.baseSets,
-                    allowVariantSwap = true
-                )
-            }
-        }
+        val exercises = session.exerciseIds.mapNotNull { ExerciseCatalog.byId[it] }
+        val (mainSteps, secondaryWeight) = buildAdaptedMainSteps(
+            exercises = exercises,
+            primaryWeightKg = weightKg,
+            level = level,
+            format = session.format,
+            baseSets = session.baseSets,
+            adjustableMode = adjustableMode,
+            plateInventory = plateInventory,
+            twoBlockMode = twoBlockMode
+        )
 
         val citations = collectCitations(mainSteps)
 
@@ -51,6 +57,7 @@ object WorkoutGeneratorEngine {
             programDay = session.dayNumber,
             level = level,
             weightKg = weightKg,
+            secondaryWeightKg = secondaryWeight,
             zones = session.zones,
             durationMinutes = session.durationMinutes,
             format = session.format,
@@ -68,17 +75,20 @@ object WorkoutGeneratorEngine {
 
     /**
      * Generates a balanced, science-backed workout tailored to [weightKg], [level], [zones],
-     * [duration], and [format].
+     * [duration], [format], and optional Decathlon adjustable 2-block plate grouping.
      */
     fun generateCustomWorkout(
-        weightKg: Int,
+        weightKg: Double,
         level: FitnessLevel,
         zones: Set<BodyZone>,
         duration: WorkoutDuration,
         format: WorkoutFormat,
         includeWarmup: Boolean = true,
         includeCooldown: Boolean = true,
-        seed: Int = 0
+        seed: Int = 0,
+        adjustableMode: Boolean = false,
+        plateInventory: PlateInventory = PlateInventory.BASE_ONLY,
+        twoBlockMode: Boolean = false
     ): WorkoutPlan {
         val effectiveZones = if (zones.isEmpty()) setOf(BodyZone.FULL_BODY) else zones
         val isFullBody = BodyZone.FULL_BODY in effectiveZones
@@ -104,16 +114,16 @@ object WorkoutGeneratorEngine {
             seed = seed
         )
 
-        val mainSteps = selected.map { ex ->
-            WeightAdaptationEngine.adaptStep(
-                exercise = ex,
-                weightKg = weightKg,
-                level = level,
-                format = format,
-                baseSets = baseSets,
-                allowVariantSwap = true
-            )
-        }
+        val (mainSteps, secondaryWeight) = buildAdaptedMainSteps(
+            exercises = selected,
+            primaryWeightKg = weightKg,
+            level = level,
+            format = format,
+            baseSets = baseSets,
+            adjustableMode = adjustableMode,
+            plateInventory = plateInventory,
+            twoBlockMode = twoBlockMode
+        )
 
         val zoneTitle = if (isFullBody) {
             "Full Body"
@@ -138,16 +148,24 @@ object WorkoutGeneratorEngine {
         val rationale = buildScientificRationale(
             format = format,
             weightKg = weightKg,
+            secondaryWeightKg = secondaryWeight,
             level = level,
             selected = selected
         )
 
+        val weightSummary = if (secondaryWeight != null) {
+            "${AdjustableKettlebellEngine.formatKg(weightKg)} / ${AdjustableKettlebellEngine.formatKg(secondaryWeight)}"
+        } else {
+            AdjustableKettlebellEngine.formatKg(weightKg)
+        }
+
         return WorkoutPlan(
             id = "custom_${UUID.randomUUID().toString().take(8)}",
             title = "Séance $zoneTitle · ${duration.label}",
-            subtitle = "${format.label} · ${level.label} · $weightKg kg",
+            subtitle = "${format.label} · ${level.label} · $weightSummary",
             level = level,
             weightKg = weightKg,
+            secondaryWeightKg = secondaryWeight,
             zones = effectiveZones.toList(),
             durationMinutes = duration.minutes,
             format = format,
@@ -163,6 +181,90 @@ object WorkoutGeneratorEngine {
         )
     }
 
+    /**
+     * When Decathlon adjustable 2-block mode is active on a SETS_REPS workout and the user has plates >12 kg,
+     * groups Heavy (lower/ballistic/hinge) exercises into Block 1 and Lighter (upper strict/TGU/core) into Block 2
+     * with ONE guided 60s plate-change transition step in between.
+     */
+    private fun buildAdaptedMainSteps(
+        exercises: List<Exercise>,
+        primaryWeightKg: Double,
+        level: FitnessLevel,
+        format: WorkoutFormat,
+        baseSets: Int,
+        adjustableMode: Boolean,
+        plateInventory: PlateInventory,
+        twoBlockMode: Boolean
+    ): Pair<List<WorkoutExerciseStep>, Double?> {
+        val canUseTwoBlocks = adjustableMode &&
+            twoBlockMode &&
+            format == WorkoutFormat.SETS_REPS &&
+            plateInventory.hasAdditionalPlates &&
+            primaryWeightKg > AdjustableKettlebellEngine.BASE_KG + 0.4
+
+        if (canUseTwoBlocks) {
+            val (heavyKg, lightKg) = AdjustableKettlebellEngine.computeTwoBlockWeights(primaryWeightKg, plateInventory)
+            val heavyGroup = exercises.filterNot { WeightAdaptationEngine.isUpperStrictExercise(it) }
+            val lightGroup = exercises.filter { WeightAdaptationEngine.isUpperStrictExercise(it) }
+
+            if (heavyGroup.isNotEmpty() && lightGroup.isNotEmpty() && abs(heavyKg - lightKg) >= 0.5) {
+                val fromRecipe = AdjustableKettlebellEngine.computeRecipe(heavyKg, plateInventory)
+                val toRecipe = AdjustableKettlebellEngine.computeRecipe(lightKg, plateInventory)
+                val instruction = AdjustableKettlebellEngine.transitionInstruction(fromRecipe, toRecipe)
+
+                val block1 = heavyGroup.map { ex ->
+                    WeightAdaptationEngine.adaptStep(
+                        exercise = ex,
+                        weightKg = heavyKg,
+                        level = level,
+                        format = format,
+                        baseSets = baseSets,
+                        allowVariantSwap = true,
+                        adjustableBase12Floor = true
+                    )
+                }
+                val transitionStep = WorkoutExerciseStep(
+                    exerciseId = "plate_change_transition",
+                    phase = ExercisePhase.MAIN,
+                    sets = 1,
+                    reps = 1,
+                    workSeconds = 60,
+                    restSeconds = 0,
+                    isTimed = true,
+                    weightKg = lightKg,
+                    adaptationNote = toRecipe.shortSummary(),
+                    isPlateChangeStep = true,
+                    plateChangeInstruction = instruction
+                )
+                val block2 = lightGroup.map { ex ->
+                    WeightAdaptationEngine.adaptStep(
+                        exercise = ex,
+                        weightKg = lightKg,
+                        level = level,
+                        format = format,
+                        baseSets = baseSets,
+                        allowVariantSwap = true,
+                        adjustableBase12Floor = true
+                    )
+                }
+                return Pair(block1 + transitionStep + block2, lightKg)
+            }
+        }
+
+        val singleSteps = exercises.map { ex ->
+            WeightAdaptationEngine.adaptStep(
+                exercise = ex,
+                weightKg = primaryWeightKg,
+                level = level,
+                format = format,
+                baseSets = baseSets,
+                allowVariantSwap = true,
+                adjustableBase12Floor = adjustableMode
+            )
+        }
+        return Pair(singleSteps, null)
+    }
+
     private fun selectBalancedExercises(
         pool: List<Exercise>,
         zones: Set<BodyZone>,
@@ -173,7 +275,6 @@ object WorkoutGeneratorEngine {
     ): List<Exercise> {
         val chosen = mutableListOf<Exercise>()
 
-        // Desired movement patterns order for optimal neuromuscular balance
         val desiredPatterns = when {
             isFullBody -> listOf(
                 MovementPattern.BALLISTIC,
@@ -232,7 +333,6 @@ object WorkoutGeneratorEngine {
             if (matching.size >= targetCount) matching else pool
         }
 
-        // For COMPLEX format, prefer flow-friendly kettlebell movements (Clean, Press, Squat, Swing, Row, Snatch)
         val prioritizedPool = if (format == WorkoutFormat.COMPLEX) {
             zoneMatchedPool.sortedByDescending { ex ->
                 ex.id in setOf(
@@ -256,10 +356,9 @@ object WorkoutGeneratorEngine {
             }
         }
 
-        // Fill any remaining slots if a specific zone filter had fewer patterns
         if (chosen.size < targetCount) {
             val remaining = prioritizedPool.filter { ex -> ex.id !in chosen.map { it.id } }
-            for ((idx, ex) in remaining.withIndex()) {
+            for ((idx, _) in remaining.withIndex()) {
                 if (chosen.size >= targetCount) break
                 val rotated = remaining[(seed + idx) % remaining.size]
                 if (rotated.id !in chosen.map { it.id }) {
@@ -273,7 +372,8 @@ object WorkoutGeneratorEngine {
 
     private fun buildScientificRationale(
         format: WorkoutFormat,
-        weightKg: Int,
+        weightKg: Double,
+        secondaryWeightKg: Double?,
         level: FitnessLevel,
         selected: List<Exercise>
     ): String {
@@ -288,11 +388,17 @@ object WorkoutGeneratorEngine {
             WorkoutFormat.COMPLEX ->
                 "Enchaînement sans pause augmentant le temps sous tension et le transfert métabolique global (Manocchia et al., 2013)."
         }
-        return "Séance équilibrée autour de : $patterns. Calibrée pour $weightKg kg (${level.label}). $formatNote"
+        val blockNote = if (secondaryWeightKg != null) {
+            " Optimisée en 2 blocs (${AdjustableKettlebellEngine.formatKg(weightKg)} puis ${AdjustableKettlebellEngine.formatKg(secondaryWeightKg)}) avec 1 seul changement de disques."
+        } else {
+            " Calibrée pour ${AdjustableKettlebellEngine.formatKg(weightKg)} (${level.label})."
+        }
+        return "Séance équilibrée autour de : $patterns.$blockNote $formatNote"
     }
 
     private fun collectCitations(steps: List<WorkoutExerciseStep>): List<String> {
-        return steps.mapNotNull { ExerciseCatalog.byId[it.exerciseId]?.scientificRef?.citation }
+        return steps.filterNot { it.isPlateChangeStep }
+            .mapNotNull { ExerciseCatalog.byId[it.exerciseId]?.scientificRef?.citation }
             .distinct()
             .take(4)
     }
@@ -302,7 +408,7 @@ object WorkoutGeneratorEngine {
         return ExerciseCatalog.warmupExercises.take(count).map { ex ->
             WeightAdaptationEngine.adaptStep(
                 exercise = ex,
-                weightKg = 0,
+                weightKg = 0.0,
                 level = FitnessLevel.BEGINNER,
                 format = WorkoutFormat.CIRCUIT_HIIT,
                 baseSets = 1,
@@ -315,7 +421,7 @@ object WorkoutGeneratorEngine {
         return ExerciseCatalog.cooldownExercises.map { ex ->
             WeightAdaptationEngine.adaptStep(
                 exercise = ex,
-                weightKg = 0,
+                weightKg = 0.0,
                 level = FitnessLevel.BEGINNER,
                 format = WorkoutFormat.CIRCUIT_HIIT,
                 baseSets = 1,

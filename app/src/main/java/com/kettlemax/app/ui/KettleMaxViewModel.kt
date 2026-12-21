@@ -17,6 +17,7 @@ import com.kettlemax.app.data.update.InstallLaunchResult
 import com.kettlemax.app.data.update.ReleaseInfo
 import com.kettlemax.app.data.update.UpdateUiState
 import com.kettlemax.app.data.update.VersionComparator
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.engine.ExerciseAlternativeEngine
 import com.kettlemax.app.domain.engine.MuscleFreshnessEngine
 import com.kettlemax.app.domain.engine.ReadinessAdaptationEngine
@@ -25,6 +26,7 @@ import com.kettlemax.app.domain.engine.WorkoutGeneratorEngine
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.DailyReadiness
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.ProgramSessionTemplate
 import com.kettlemax.app.domain.model.ProgressionAdvice
 import com.kettlemax.app.domain.model.RpeFeedback
@@ -161,10 +163,12 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun completeOnboarding(
-        weightKg: Int,
+        weightKg: Double,
         level: FitnessLevel,
         preferredDurationMin: Int,
-        reminderDays: List<Int>
+        reminderDays: List<Int>,
+        adjustableMode: Boolean = true,
+        plateInventory: PlateInventory = PlateInventory.BASE_ONLY
     ) {
         val recommendedProgramId = when (level) {
             FitnessLevel.BEGINNER -> "prog_beginner_foundations"
@@ -176,6 +180,8 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
                 current.copy(
                     onboardingCompleted = true,
                     defaultWeightKg = weightKg,
+                    adjustableKbMode = adjustableMode,
+                    plateInventory = plateInventory,
                     level = level,
                     preferredDurationMin = preferredDurationMin,
                     activeProgramId = recommendedProgramId,
@@ -185,9 +191,31 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun updateDefaultWeight(weightKg: Int) {
+    fun updateDefaultWeight(weightKg: Double) {
         viewModelScope.launch {
             repository.updateUserProfile { it.copy(defaultWeightKg = weightKg) }
+        }
+    }
+
+    fun updateAdjustableSettings(
+        adjustableMode: Boolean,
+        plateInventory: PlateInventory,
+        twoBlockMode: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.updateUserProfile { current ->
+                val snappedWeight = if (adjustableMode) {
+                    AdjustableKettlebellEngine.snapToAchievable(current.defaultWeightKg, plateInventory)
+                } else {
+                    current.defaultWeightKg
+                }
+                current.copy(
+                    adjustableKbMode = adjustableMode,
+                    plateInventory = plateInventory,
+                    twoBlockModeEnabled = twoBlockMode,
+                    defaultWeightKg = snappedWeight
+                )
+            }
         }
     }
 
@@ -222,29 +250,34 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
     fun openProgramSession(
         program: TrainingProgram,
         session: ProgramSessionTemplate,
-        weightKg: Int
+        weightKg: Double
     ) {
-        val currentLevel = userProfile.value?.level ?: program.level
+        val prof = userProfile.value ?: UserProfile()
         setPreviewBasePlan(
             WorkoutGeneratorEngine.buildFromProgramSession(
                 program = program,
                 session = session,
                 weightKg = weightKg,
-                level = currentLevel
+                level = prof.level,
+                adjustableMode = prof.adjustableKbMode,
+                plateInventory = prof.plateInventory,
+                twoBlockMode = prof.twoBlockModeEnabled
             )
         )
     }
 
     fun openGeneratedWorkout(
-        weightKg: Int,
+        weightKg: Double,
         level: FitnessLevel,
         zones: Set<BodyZone>,
         duration: WorkoutDuration,
         format: WorkoutFormat,
         includeWarmup: Boolean,
         includeCooldown: Boolean,
-        seed: Int
+        seed: Int,
+        twoBlockOverride: Boolean? = null
     ) {
+        val prof = userProfile.value ?: UserProfile()
         setPreviewBasePlan(
             WorkoutGeneratorEngine.generateCustomWorkout(
                 weightKg = weightKg,
@@ -254,7 +287,10 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
                 format = format,
                 includeWarmup = includeWarmup,
                 includeCooldown = includeCooldown,
-                seed = seed
+                seed = seed,
+                adjustableMode = prof.adjustableKbMode,
+                plateInventory = prof.plateInventory,
+                twoBlockMode = twoBlockOverride ?: prof.twoBlockModeEnabled
             )
         )
     }
@@ -272,7 +308,10 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
                 format = WorkoutFormat.SETS_REPS,
                 includeWarmup = true,
                 includeCooldown = true,
-                seed = (System.currentTimeMillis() / 1000L).toInt()
+                seed = (System.currentTimeMillis() / 1000L).toInt(),
+                adjustableMode = prof.adjustableKbMode,
+                plateInventory = prof.plateInventory,
+                twoBlockMode = prof.twoBlockModeEnabled
             )
         )
     }
@@ -281,9 +320,10 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
         setPreviewBasePlan(plan)
     }
 
-    fun updatePreviewWeight(newWeightKg: Int) {
+    fun updatePreviewWeight(newWeightKg: Double) {
         val base = previewBasePlan ?: _previewPlan.value ?: return
-        val adaptedSteps = base.mainSteps.map { step ->
+        val prof = userProfile.value ?: UserProfile()
+        val adaptedSteps = base.mainSteps.filterNot { it.isPlateChangeStep }.map { step ->
             val ex = ExerciseCatalog.findById(step.exerciseId)
             WeightAdaptationEngine.adaptStep(
                 exercise = ex,
@@ -291,10 +331,15 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
                 level = base.level,
                 format = base.format,
                 baseSets = step.sets,
-                allowVariantSwap = true
+                allowVariantSwap = true,
+                adjustableBase12Floor = prof.adjustableKbMode
             )
         }
-        val updatedBase = base.copy(weightKg = newWeightKg, mainSteps = adaptedSteps)
+        val updatedBase = base.copy(
+            weightKg = newWeightKg,
+            secondaryWeightKg = null,
+            mainSteps = adaptedSteps
+        )
         previewBasePlan = updatedBase
         val readinessResult = ReadinessAdaptationEngine.applyReadiness(updatedBase, _selectedReadiness.value)
         _previewPlan.value = readinessResult.plan
@@ -408,10 +453,10 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun saveBenchmarkResult(benchmarkId: String, weightKg: Int, timeSeconds: Int? = null) {
+    fun saveBenchmarkResult(benchmarkId: String, weightKg: Double, timeSeconds: Int? = null) {
         viewModelScope.launch {
             repository.saveBenchmarkResult(benchmarkId, weightKg, timeSeconds)
-            _statusMessage.value = "Standard validé à $weightKg kg !"
+            _statusMessage.value = "Standard validé à ${AdjustableKettlebellEngine.formatKg(weightKg)} !"
         }
     }
 

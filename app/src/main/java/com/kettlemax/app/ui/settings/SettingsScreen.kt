@@ -22,8 +22,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Button
@@ -54,9 +56,11 @@ import com.kettlemax.app.BuildConfig
 import com.kettlemax.app.audio.WorkoutAudioCoach
 import com.kettlemax.app.data.update.ReleaseInfo
 import com.kettlemax.app.data.update.UpdateUiState
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.UserProfile
-import com.kettlemax.app.domain.model.WeightTier
+import com.kettlemax.app.ui.components.SmartWeightSelector
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -68,7 +72,8 @@ fun SettingsScreen(
     onDownloadUpdate: (ReleaseInfo) -> Unit,
     onInstallReadyUpdate: () -> Unit,
     onBack: () -> Unit,
-    onUpdateWeight: (Int) -> Unit,
+    onUpdateWeight: (Double) -> Unit,
+    onUpdateAdjustable: (Boolean, PlateInventory, Boolean) -> Unit,
     onUpdateLevel: (FitnessLevel) -> Unit,
     onUpdateDarkTheme: (Boolean) -> Unit,
     onUpdateAudio: (Boolean, Boolean) -> Unit,
@@ -155,26 +160,116 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Default Kettlebell & Level
+            // Decathlon Adjustable Kettlebell (12-24 kg) Configurator
             item {
-                SettingsCard(title = "Profil & Matériel") {
-                    Text("Kettlebell active par défaut :", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                val inv = profile.plateInventory
+                SettingsCard(title = "Kettlebell Ajustable Decathlon (12–24 kg)") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        WeightTier.entries.forEach { tier ->
-                            FilterChip(
-                                selected = profile.defaultWeightKg == tier.kg,
-                                onClick = { onUpdateWeight(tier.kg) },
-                                label = { Text(tier.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Mode Ajustable 12–24 kg (pas de 0,5 kg)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Recettes de disques 28 mm, micro-chargement et plancher 12 kg",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = profile.adjustableKbMode,
+                            onCheckedChange = { onUpdateAdjustable(it, inv, profile.twoBlockModeEnabled) }
+                        )
+                    }
+
+                    if (profile.adjustableKbMode) {
+                        Text(
+                            text = "Plage débloquée : 12 kg → ${AdjustableKettlebellEngine.formatKg(inv.maxAchievableKg)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+
+                        // Quick Decathlon Kit Presets
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "Base 12 kg seule" to PlateInventory.BASE_ONLY,
+                                "Kit 12–20 kg" to PlateInventory.STARTER_KIT_20KG,
+                                "Kit Complet 24 kg" to PlateInventory.FULL_KIT_24KG
+                            ).forEach { (label, preset) ->
+                                FilterChip(
+                                    selected = inv == preset,
+                                    onClick = { onUpdateAdjustable(true, preset, profile.twoBlockModeEnabled) },
+                                    label = { Text(label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    )
                                 )
+                            }
+                        }
+
+                        // Individual 28 mm Plate Counters
+                        PlateCounterRow(
+                            label = "Disques 2 kg (28 mm)",
+                            count = inv.plates2kg,
+                            maxCount = 6,
+                            onChange = { onUpdateAdjustable(true, inv.copy(plates2kg = it), profile.twoBlockModeEnabled) }
+                        )
+                        PlateCounterRow(
+                            label = "Disques 1 kg (28 mm)",
+                            count = inv.plates1kg,
+                            maxCount = 4,
+                            onChange = { onUpdateAdjustable(true, inv.copy(plates1kg = it), profile.twoBlockModeEnabled) }
+                        )
+                        PlateCounterRow(
+                            label = "Disques 0,5 kg (28 mm)",
+                            count = inv.plates05kg,
+                            maxCount = 4,
+                            onChange = { onUpdateAdjustable(true, inv.copy(plates05kg = it), profile.twoBlockModeEnabled) }
+                        )
+
+                        Text(
+                            text = "Astuce Decathlon : privilégie les disques fonte 28 mm de 0,5 / 1 / 2 kg (les disques de 4 kg sont trop épais pour fermer la cloche). Kit idéal jusqu'à 24 kg : 5×2 kg + 1×1 kg + 2×0,5 kg.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Mode 2 Blocs (1 seul changement / séance)", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Sépare automatiquement Jambes/Swings (lourd) et Épaules/TGU (plus léger) avec pause 60s",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = profile.twoBlockModeEnabled,
+                                onCheckedChange = { onUpdateAdjustable(true, inv, it) }
                             )
                         }
                     }
+                }
+            }
+
+            // Default Kettlebell & Level
+            item {
+                SettingsCard(title = "Profil & Poids actif") {
+                    Text("Poids actif par défaut :", style = MaterialTheme.typography.labelLarge)
+                    SmartWeightSelector(
+                        selectedWeightKg = profile.defaultWeightKg,
+                        adjustableMode = profile.adjustableKbMode,
+                        plateInventory = profile.plateInventory,
+                        onSelectWeight = onUpdateWeight
+                    )
                     Spacer(Modifier.height(6.dp))
                     Text("Niveau :", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -550,6 +645,43 @@ fun SettingsScreen(
             }
 
             item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun PlateCounterRow(
+    label: String,
+    count: Int,
+    maxCount: Int,
+    onChange: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { onChange((count - 1).coerceAtLeast(0)) },
+                enabled = count > 0,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(Icons.Default.Remove, contentDescription = "Moins")
+            }
+            Text(
+                text = "$count",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 10.dp)
+            )
+            IconButton(
+                onClick = { onChange((count + 1).coerceAtMost(maxCount)) },
+                enabled = count < maxCount,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Plus")
+            }
         }
     }
 }

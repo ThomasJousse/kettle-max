@@ -10,6 +10,7 @@ import com.kettlemax.app.data.local.ProgramCompletionEntity
 import com.kettlemax.app.data.local.SavedWorkoutEntity
 import com.kettlemax.app.data.local.WorkoutSessionEntity
 import com.kettlemax.app.data.update.VersionComparator
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.engine.ExerciseAlternativeEngine
 import com.kettlemax.app.domain.engine.MuscleFreshnessEngine
 import com.kettlemax.app.domain.engine.ProgressionEngine
@@ -21,6 +22,7 @@ import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.DailyReadiness
 import com.kettlemax.app.domain.model.FitnessLevel
 import com.kettlemax.app.domain.model.MuscleRecoveryState
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.RpeFeedback
 import com.kettlemax.app.domain.model.UserProfile
 import com.kettlemax.app.domain.model.WorkoutDuration
@@ -69,21 +71,21 @@ class KettleMaxEngineTest {
 
         val lightStep = WeightAdaptationEngine.adaptStep(
             exercise = press,
-            weightKg = 6,
+            weightKg = 6.0,
             level = FitnessLevel.INTERMEDIATE,
             format = WorkoutFormat.SETS_REPS,
             baseSets = 3
         )
         val heavyStep = WeightAdaptationEngine.adaptStep(
             exercise = press,
-            weightKg = 24,
+            weightKg = 24.0,
             level = FitnessLevel.BEGINNER,
             format = WorkoutFormat.SETS_REPS,
             baseSets = 3
         )
 
-        assertEquals(RelativeLoad.LIGHT, WeightAdaptationEngine.classifyLoad(6, FitnessLevel.INTERMEDIATE, press))
-        assertEquals(RelativeLoad.HEAVY, WeightAdaptationEngine.classifyLoad(24, FitnessLevel.BEGINNER, press))
+        assertEquals(RelativeLoad.LIGHT, WeightAdaptationEngine.classifyLoad(6.0, FitnessLevel.INTERMEDIATE, press))
+        assertEquals(RelativeLoad.HEAVY, WeightAdaptationEngine.classifyLoad(24.0, FitnessLevel.BEGINNER, press))
         // For intermediate with light 6kg bell, strict press progresses to bottoms-up press
         assertEquals("kb_bottoms_up_press", lightStep.exerciseId)
         // For beginner with heavy 24kg bell, strict press swaps safely to push press
@@ -95,7 +97,7 @@ class KettleMaxEngineTest {
     @Test
     fun workoutGenerator_respectsDurationZonesFormatAndProducesScienceRationale() {
         val plan = WorkoutGeneratorEngine.generateCustomWorkout(
-            weightKg = 16,
+            weightKg = 16.0,
             level = FitnessLevel.INTERMEDIATE,
             zones = setOf(BodyZone.FULL_BODY),
             duration = WorkoutDuration.MIN_30,
@@ -106,7 +108,7 @@ class KettleMaxEngineTest {
         )
 
         assertEquals(5, plan.mainSteps.size)
-        assertEquals(16, plan.weightKg)
+        assertEquals(16.0, plan.weightKg, 0.01)
         assertEquals(WorkoutFormat.EMOM, plan.format)
         assertNotNull(plan.emomMinutes)
         assertTrue(plan.warmupSteps.isNotEmpty())
@@ -118,7 +120,7 @@ class KettleMaxEngineTest {
     @Test
     fun exerciseAlternativeSwap_replacesExerciseAndPreservesWeightAndFormat() {
         val plan = WorkoutGeneratorEngine.generateCustomWorkout(
-            weightKg = 12,
+            weightKg = 12.0,
             level = FitnessLevel.BEGINNER,
             zones = setOf(BodyZone.FULL_BODY),
             duration = WorkoutDuration.MIN_20,
@@ -135,20 +137,20 @@ class KettleMaxEngineTest {
         val swapped = ExerciseAlternativeEngine.swapExerciseInPlan(plan, 0, alternatives.first().id)
         assertNotEquals(originalId, swapped.mainSteps.first().exerciseId)
         assertEquals(alternatives.first().id, swapped.mainSteps.first().exerciseId)
-        assertEquals(12, swapped.mainSteps.first().weightKg)
+        assertEquals(12.0, swapped.mainSteps.first().weightKg, 0.01)
     }
 
     @Test
     fun progressionEngine_doubleProgressionFromEasyToNextWeightTier() {
-        val firstEasy = ProgressionEngine.evaluateNextStep(12, RpeFeedback.EASY, consecutiveEasyAtSameWeight = 0)
-        assertEquals(12, firstEasy.suggestedNextWeightKg)
+        val firstEasy = ProgressionEngine.evaluateNextStep(12.0, RpeFeedback.EASY, consecutiveEasyAtSameWeight = 0)
+        assertEquals(12.0, firstEasy.suggestedNextWeightKg, 0.01)
         assertEquals(2, firstEasy.suggestedRepsDelta)
 
-        val secondEasy = ProgressionEngine.evaluateNextStep(12, RpeFeedback.EASY, consecutiveEasyAtSameWeight = 1)
-        assertEquals(16, secondEasy.suggestedNextWeightKg)
+        val secondEasy = ProgressionEngine.evaluateNextStep(12.0, RpeFeedback.EASY, consecutiveEasyAtSameWeight = 1)
+        assertEquals(16.0, secondEasy.suggestedNextWeightKg, 0.01)
 
-        val hard = ProgressionEngine.evaluateNextStep(16, RpeFeedback.HARD, consecutiveEasyAtSameWeight = 0)
-        assertEquals(16, hard.suggestedNextWeightKg)
+        val hard = ProgressionEngine.evaluateNextStep(16.0, RpeFeedback.HARD, consecutiveEasyAtSameWeight = 0)
+        assertEquals(16.0, hard.suggestedNextWeightKg, 0.01)
         assertEquals(0, hard.suggestedRepsDelta)
     }
 
@@ -158,7 +160,7 @@ class KettleMaxEngineTest {
             exportedAtMillis = 1766300000000L,
             profile = UserProfile(
                 onboardingCompleted = true,
-                defaultWeightKg = 16,
+                defaultWeightKg = 16.0,
                 level = FitnessLevel.INTERMEDIATE,
                 preferredDurationMin = 30,
                 remindersEnabled = true,
@@ -183,7 +185,14 @@ class KettleMaxEngineTest {
                 )
             ),
             personalRecords = listOf(
-                PersonalRecordEntity("kb_swing_two_hand", 16, 20, 1280, 1766200000000L)
+                PersonalRecordEntity(
+                    exerciseId = "kb_swing_two_hand",
+                    maxWeightKg = 16,
+                    exactMaxWeightKg = 16.5,
+                    maxRepsAtMaxWeight = 20,
+                    maxSessionVolumeKg = 1280,
+                    achievedAtMillis = 1766200000000L
+                )
             ),
             savedWorkouts = listOf(
                 SavedWorkoutEntity("fav_1", "Express 15 min", 1766200000000L, "{}")
@@ -211,7 +220,7 @@ class KettleMaxEngineTest {
     @Test
     fun readinessAdaptation_reducesVolumeWhenTiredAndSwapsOverheadWhenShouldersStiff() {
         val base = WorkoutGeneratorEngine.generateCustomWorkout(
-            weightKg = 12,
+            weightKg = 12.0,
             level = FitnessLevel.INTERMEDIATE,
             zones = setOf(BodyZone.FULL_BODY),
             duration = WorkoutDuration.MIN_20,
@@ -255,5 +264,45 @@ class KettleMaxEngineTest {
         BenchmarkCatalog.benchmarks.forEach { b ->
             assertNotNull("Unknown exercise ${b.exerciseId}", ExerciseCatalog.byId[b.exerciseId])
         }
+    }
+
+    @Test
+    fun decathlonAdjustableEngine_computesExactRecipesTwoBlocksAndMicroLoading() {
+        val fullKit = PlateInventory.FULL_KIT_24KG
+        val weights = AdjustableKettlebellEngine.achievableWeights(fullKit)
+        assertEquals(12.0, weights.first(), 0.01)
+        assertEquals(24.0, weights.last(), 0.01)
+        assertTrue(15.5 in weights)
+
+        val recipe155 = AdjustableKettlebellEngine.computeRecipe(15.5, fullKit)
+        assertTrue(recipe155.achievable)
+        assertEquals(15.5, recipe155.actualKg, 0.01)
+        assertEquals(1, recipe155.plates2kg)
+        assertEquals(1, recipe155.plates1kg)
+        assertEquals(1, recipe155.plates05kg)
+
+        val twoBlockPlan = WorkoutGeneratorEngine.generateCustomWorkout(
+            weightKg = 18.0,
+            level = FitnessLevel.INTERMEDIATE,
+            zones = setOf(BodyZone.FULL_BODY),
+            duration = WorkoutDuration.MIN_20,
+            format = WorkoutFormat.SETS_REPS,
+            adjustableMode = true,
+            plateInventory = fullKit,
+            twoBlockMode = true
+        )
+        assertNotNull("Expected secondary light weight in 2-block mode", twoBlockPlan.secondaryWeightKg)
+        assertTrue("Expected exactly 1 plate change step", twoBlockPlan.mainSteps.count { it.isPlateChangeStep } == 1)
+
+        // Micro-loading progression: +1 kg instead of +4 kg
+        val micro = ProgressionEngine.evaluateNextStep(
+            currentWeightKg = 12.0,
+            feedback = RpeFeedback.EASY,
+            consecutiveEasyAtSameWeight = 1,
+            adjustableMode = true,
+            plateInventory = fullKit,
+            preferMicroJump = true
+        )
+        assertEquals(13.0, micro.suggestedNextWeightKg, 0.01)
     }
 }

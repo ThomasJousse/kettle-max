@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Science
@@ -54,23 +55,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kettlemax.app.data.catalog.ExerciseCatalog
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.engine.ExerciseAlternativeEngine
 import com.kettlemax.app.domain.model.DailyReadiness
 import com.kettlemax.app.domain.model.Exercise
-import com.kettlemax.app.domain.model.WeightTier
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.WorkoutExerciseStep
 import com.kettlemax.app.domain.model.WorkoutPlan
+import com.kettlemax.app.ui.components.DecathlonPlateRecipeCard
 import com.kettlemax.app.ui.components.KettlebellExerciseCanvas
+import com.kettlemax.app.ui.components.SmartWeightSelector
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WorkoutPreviewScreen(
     plan: WorkoutPlan,
+    adjustableMode: Boolean,
+    plateInventory: PlateInventory,
     selectedReadiness: DailyReadiness,
     readinessNote: String?,
     onSelectReadiness: (DailyReadiness) -> Unit,
     onBack: () -> Unit,
-    onChangeWeight: (Int) -> Unit,
+    onChangeWeight: (Double) -> Unit,
     onToggleWarmup: () -> Unit,
     onToggleCooldown: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -126,7 +132,7 @@ fun WorkoutPreviewScreen(
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text(
-                            text = "LANCER LA SÉANCE (${plan.weightKg} KG)",
+                            text = "LANCER LA SÉANCE (${AdjustableKettlebellEngine.formatKg(plan.weightKg).uppercase()})",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -155,9 +161,20 @@ fun WorkoutPreviewScreen(
                         style = MaterialTheme.typography.headlineMedium
                     )
                     Text(
-                        text = "${plan.mainSteps.size} exercices · Tonnage estimé : ~$estimatedTonnage kg",
+                        text = "${plan.mainSteps.count { !it.isPlateChangeStep }} exercices · Tonnage estimé : ~$estimatedTonnage kg",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Decathlon 12-24 kg Plate Recipe Card
+            if (adjustableMode) {
+                item {
+                    DecathlonPlateRecipeCard(
+                        primaryWeightKg = plan.weightKg,
+                        secondaryWeightKg = plan.secondaryWeightKg,
+                        plateInventory = plateInventory
                     )
                 }
             }
@@ -170,22 +187,12 @@ fun WorkoutPreviewScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        WeightTier.entries.forEach { tier ->
-                            FilterChip(
-                                selected = plan.weightKg == tier.kg,
-                                onClick = { onChangeWeight(tier.kg) },
-                                label = { Text(tier.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    }
+                    SmartWeightSelector(
+                        selectedWeightKg = plan.weightKg,
+                        adjustableMode = adjustableMode,
+                        plateInventory = plateInventory,
+                        onSelectWeight = onChangeWeight
+                    )
                 }
             }
 
@@ -310,14 +317,50 @@ fun WorkoutPreviewScreen(
             }
 
             itemsIndexed(plan.mainSteps) { index, step ->
-                val ex = ExerciseCatalog.findById(step.exerciseId)
-                MainExercisePreviewCard(
-                    index = index + 1,
-                    exercise = ex,
-                    step = step,
-                    onClickDetail = { onOpenExerciseDetail(ex.id) },
-                    onClickSwap = { swapIndex = index }
-                )
+                if (step.isPlateChangeStep) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text(
+                                    text = "PAUSE CHANGEMENT DE DISQUES (60s)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = step.plateChangeInstruction.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                if (step.adaptationNote != null) {
+                                    Text(
+                                        text = step.adaptationNote,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val ex = ExerciseCatalog.findById(step.exerciseId)
+                    val displayNum = plan.mainSteps.take(index).count { !it.isPlateChangeStep } + 1
+                    MainExercisePreviewCard(
+                        index = displayNum,
+                        exercise = ex,
+                        step = step,
+                        onClickDetail = { onOpenExerciseDetail(ex.id) },
+                        onClickSwap = { swapIndex = index }
+                    )
+                }
             }
 
             // Cooldown Toggle + Steps
@@ -485,7 +528,7 @@ private fun MainExercisePreviewCard(
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "$prescription · ${step.weightKg} kg · $restText",
+                    text = "$prescription · ${AdjustableKettlebellEngine.formatKg(step.weightKg)} · $restText",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )

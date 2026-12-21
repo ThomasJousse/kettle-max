@@ -43,29 +43,31 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.FitnessLevel
 import com.kettlemax.app.domain.model.UserProfile
-import com.kettlemax.app.domain.model.WeightTier
 import com.kettlemax.app.domain.model.WorkoutDuration
 import com.kettlemax.app.domain.model.WorkoutFormat
+import com.kettlemax.app.ui.components.SmartWeightSelector
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GeneratorScreen(
     profile: UserProfile,
     onGenerate: (
-        weightKg: Int,
+        weightKg: Double,
         level: FitnessLevel,
         zones: Set<BodyZone>,
         duration: WorkoutDuration,
         format: WorkoutFormat,
         includeWarmup: Boolean,
         includeCooldown: Boolean,
-        seed: Int
+        seed: Int,
+        twoBlockMode: Boolean
     ) -> Unit
 ) {
-    var selectedWeight by remember(profile.defaultWeightKg) { mutableIntStateOf(profile.defaultWeightKg) }
+    var selectedWeight by remember(profile.defaultWeightKg) { mutableStateOf(profile.defaultWeightKg) }
     var selectedLevel by remember(profile.level) { mutableStateOf(profile.level) }
     var selectedZones by remember { mutableStateOf(setOf(BodyZone.FULL_BODY)) }
     var selectedDuration by remember(profile.preferredDurationMin) {
@@ -74,6 +76,7 @@ fun GeneratorScreen(
     var selectedFormat by remember { mutableStateOf(WorkoutFormat.SETS_REPS) }
     var includeWarmup by remember { mutableStateOf(true) }
     var includeCooldown by remember { mutableStateOf(true) }
+    var twoBlockMode by remember(profile.twoBlockModeEnabled) { mutableStateOf(profile.twoBlockModeEnabled) }
     var seed by remember { mutableIntStateOf(0) }
 
     LazyColumn(
@@ -98,26 +101,17 @@ fun GeneratorScreen(
             }
         }
 
-        // 1. Weight
+        // 1. Weight (Decathlon Adjustable 12-24 kg or Classic)
         item {
-            SectionBlock(title = "Poids de ta kettlebell") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WeightTier.entries.forEach { tier ->
-                        val active = selectedWeight == tier.kg
-                        FilterChip(
-                            selected = active,
-                            onClick = { selectedWeight = tier.kg },
-                            label = { Text(tier.label, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                    }
-                }
+            SectionBlock(
+                title = if (profile.adjustableKbMode) "Poids Decathlon 12–24 kg" else "Poids de ta kettlebell"
+            ) {
+                SmartWeightSelector(
+                    selectedWeightKg = selectedWeight,
+                    adjustableMode = profile.adjustableKbMode,
+                    plateInventory = profile.plateInventory,
+                    onSelectWeight = { selectedWeight = it }
+                )
             }
         }
 
@@ -273,6 +267,23 @@ fun GeneratorScreen(
                         }
                         Switch(checked = includeWarmup, onCheckedChange = { includeWarmup = it })
                     }
+                    if (profile.adjustableKbMode && profile.plateInventory.hasAdditionalPlates && selectedFormat == WorkoutFormat.SETS_REPS) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Mode 2 Blocs (1 changement de disques)", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Bloc 1 Lourd (Jambes/Swings) → pause 60s → Bloc 2 Technique (Épaules/TGU)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = twoBlockMode, onCheckedChange = { twoBlockMode = it })
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -305,7 +316,7 @@ fun GeneratorScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Sélection d'exercices équilibrée par patrons moteurs et adaptée automatiquement à $selectedWeight kg.",
+                    text = "Sélection d'exercices équilibrée par patrons moteurs et adaptée automatiquement à ${AdjustableKettlebellEngine.formatKg(selectedWeight)}.",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.tertiary
                 )
@@ -325,7 +336,8 @@ fun GeneratorScreen(
                             selectedFormat,
                             includeWarmup,
                             includeCooldown,
-                            seed
+                            seed,
+                            twoBlockMode
                         )
                     },
                     modifier = Modifier
@@ -353,7 +365,8 @@ fun GeneratorScreen(
                             selectedFormat,
                             includeWarmup,
                             includeCooldown,
-                            seed
+                            seed,
+                            twoBlockMode
                         )
                     },
                     modifier = Modifier

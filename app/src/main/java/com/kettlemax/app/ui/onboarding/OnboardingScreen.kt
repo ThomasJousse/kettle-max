@@ -33,7 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,16 +42,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.model.FitnessLevel
-import com.kettlemax.app.domain.model.WeightTier
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.WorkoutDuration
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(
-    onComplete: (weightKg: Int, level: FitnessLevel, durationMin: Int, days: List<Int>) -> Unit
+    onComplete: (weightKg: Double, level: FitnessLevel, durationMin: Int, days: List<Int>, adjustableMode: Boolean, inventory: PlateInventory) -> Unit
 ) {
-    var selectedWeight by remember { mutableIntStateOf(12) }
+    var selectedWeight by remember { mutableDoubleStateOf(12.0) }
+    var selectedInventory by remember { mutableStateOf(PlateInventory.BASE_ONLY) }
     var selectedLevel by remember { mutableStateOf(FitnessLevel.BEGINNER) }
     var selectedDuration by remember { mutableStateOf(WorkoutDuration.MIN_20) }
     var selectedDays by remember { mutableStateOf(setOf(1, 3, 5)) }
@@ -104,30 +106,38 @@ fun OnboardingScreen(
             }
         }
 
-        // Step 1: Kettlebell Weight
+        // Step 1: Decathlon Adjustable Kettlebell Setup
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "1. Quelle kettlebell utilises-tu ?",
+                text = "1. Ta kettlebell ajustable Decathlon (12–24 kg)",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Tu pourras changer de poids à tout moment. Les reps, repos et variantes s'adaptent automatiquement.",
+                text = "Base de 12 kg + disques 28 mm optionnels (modifiables à tout moment dans Réglages).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val presets = listOf(
+                "Base 12 kg seule" to PlateInventory.BASE_ONLY,
+                "Kit 12–20 kg" to PlateInventory.STARTER_KIT_20KG,
+                "Kit Complet 12–24 kg" to PlateInventory.FULL_KIT_24KG
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                WeightTier.entries.forEach { tier ->
-                    val isSelected = selectedWeight == tier.kg
+                presets.forEach { (label, inv) ->
+                    val isSelected = selectedInventory == inv
                     FilterChip(
                         selected = isSelected,
-                        onClick = { selectedWeight = tier.kg },
+                        onClick = {
+                            selectedInventory = inv
+                            selectedWeight = AdjustableKettlebellEngine.snapToAchievable(selectedWeight, inv)
+                        },
                         label = {
                             Text(
-                                text = tier.label,
+                                text = label,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
                         },
@@ -265,7 +275,7 @@ fun OnboardingScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Calibré pour ta kettlebell de $selectedWeight kg avec exercices validés par la recherche (McGill, Lake & Lauder, Zebis, Schoenfeld).",
+                        text = "Calibré pour ta kettlebell de ${AdjustableKettlebellEngine.formatKg(selectedWeight)} avec exercices validés par la recherche (McGill, Lake & Lauder, Zebis, Schoenfeld).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -279,7 +289,9 @@ fun OnboardingScreen(
                     selectedWeight,
                     selectedLevel,
                     selectedDuration.minutes,
-                    selectedDays.sorted()
+                    selectedDays.sorted(),
+                    true,
+                    selectedInventory
                 )
             },
             modifier = Modifier

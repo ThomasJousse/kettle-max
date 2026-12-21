@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,28 +60,41 @@ import androidx.compose.ui.unit.dp
 import com.kettlemax.app.audio.WorkoutAudioCoach
 import com.kettlemax.app.data.catalog.BenchmarkCatalog
 import com.kettlemax.app.data.local.BenchmarkResultEntity
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.model.KettlebellBenchmark
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.WeightTier
+import com.kettlemax.app.ui.components.SmartWeightSelector
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BenchmarksScreen(
-    currentWeightKg: Int,
+    currentWeightKg: Double,
+    adjustableMode: Boolean,
+    plateInventory: PlateInventory,
     shokzAudioMode: Boolean,
     results: List<BenchmarkResultEntity>,
     onBack: () -> Unit,
-    onSaveBenchmark: (benchmarkId: String, weightKg: Int, timeSeconds: Int?) -> Unit,
-    onUpgradeDefaultWeight: (Int) -> Unit
+    onSaveBenchmark: (benchmarkId: String, weightKg: Double, timeSeconds: Int?) -> Unit,
+    onUpgradeDefaultWeight: (Double) -> Unit
 ) {
     val resultsById = remember(results) { results.associateBy { it.benchmarkId } }
     val validatedAtCurrent = remember(results, currentWeightKg) {
         BenchmarkCatalog.benchmarks.count { b ->
-            (resultsById[b.id]?.validatedWeightKg ?: 0) >= currentWeightKg
+            (resultsById[b.id]?.displayWeightKg ?: 0.0) >= currentWeightKg - 0.05
         }
     }
-    val nextTier = remember(currentWeightKg) { WeightTier.fromKg(currentWeightKg).nextTier() }
-    val readyForNextTier = validatedAtCurrent >= 3 && nextTier.kg > currentWeightKg
+    val nextWeightKg = remember(currentWeightKg, adjustableMode, plateInventory) {
+        if (adjustableMode) {
+            AdjustableKettlebellEngine.nextStepWeight(currentWeightKg, plateInventory, 1.0) ?: currentWeightKg
+        } else {
+            WeightTier.fromKg(currentWeightKg.toInt()).nextTier().kg.toDouble()
+        }
+    }
+    val nextLabel = AdjustableKettlebellEngine.formatKg(nextWeightKg)
+    val currentLabel = AdjustableKettlebellEngine.formatKg(currentWeightKg)
+    val readyForNextTier = validatedAtCurrent >= 3 && nextWeightKg > currentWeightKg + 0.05
 
     var loggingBenchmark by remember { mutableStateOf<KettlebellBenchmark?>(null) }
     var timedBenchmark by remember { mutableStateOf<KettlebellBenchmark?>(null) }
@@ -136,9 +150,9 @@ fun BenchmarksScreen(
                             )
                             Text(
                                 text = if (readyForNextTier) {
-                                    "Prêt pour le palier ${nextTier.label} !"
+                                    "Prêt pour le palier $nextLabel !"
                                 } else {
-                                    "Palier actif : $currentWeightKg kg ($validatedAtCurrent / 3 requis)"
+                                    "Palier actif : $currentLabel ($validatedAtCurrent / 3 requis)"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (readyForNextTier) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
@@ -146,9 +160,9 @@ fun BenchmarksScreen(
                         }
                         Text(
                             text = if (readyForNextTier) {
-                                "Tu as validé $validatedAtCurrent standards à $currentWeightKg kg. Ta technique et ta capacité de travail sont prêtes pour passer à ${nextTier.label}."
+                                "Tu as validé $validatedAtCurrent standards à $currentLabel. Ta technique et ta capacité de travail sont prêtes pour passer à $nextLabel."
                             } else {
-                                "Valide au moins 3 des 5 standards scientifiques ci-dessous à $currentWeightKg kg avant de monter au palier ${nextTier.label}."
+                                "Valide au moins 3 des 5 standards scientifiques ci-dessous à $currentLabel avant de monter au palier supérieur."
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -163,14 +177,14 @@ fun BenchmarksScreen(
                         )
                         if (readyForNextTier) {
                             Button(
-                                onClick = { onUpgradeDefaultWeight(nextTier.kg) },
+                                onClick = { onUpgradeDefaultWeight(nextWeightKg) },
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.tertiary,
                                     contentColor = MaterialTheme.colorScheme.onTertiary
                                 )
                             ) {
-                                Text("Passer ma kettlebell active à ${nextTier.label}", fontWeight = FontWeight.Bold)
+                                Text("Passer ma kettlebell active à $nextLabel", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -179,7 +193,7 @@ fun BenchmarksScreen(
 
             items(BenchmarkCatalog.benchmarks, key = { it.id }) { bench ->
                 val saved = resultsById[bench.id]
-                val validatedCurrent = (saved?.validatedWeightKg ?: 0) >= currentWeightKg
+                val validatedCurrent = (saved?.displayWeightKg ?: 0.0) >= currentWeightKg - 0.05
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(
@@ -220,7 +234,7 @@ fun BenchmarksScreen(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = "${saved.validatedWeightKg} kg",
+                                            text = AdjustableKettlebellEngine.formatKg(saved.displayWeightKg),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.tertiary
                                         )
@@ -282,29 +296,19 @@ fun BenchmarksScreen(
     // Manual Tier Validation Dialog
     val activeLogBench = loggingBenchmark
     if (activeLogBench != null) {
-        var chosenWeight by remember(activeLogBench) { mutableIntStateOf(currentWeightKg) }
+        var chosenWeight by remember(activeLogBench) { mutableDoubleStateOf(currentWeightKg) }
         AlertDialog(
             onDismissRequest = { loggingBenchmark = null },
             title = { Text("Valider : ${activeLogBench.title}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Avec quelle kettlebell as-tu validé ce standard proprement ?")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        WeightTier.entries.forEach { tier ->
-                            FilterChip(
-                                selected = chosenWeight == tier.kg,
-                                onClick = { chosenWeight = tier.kg },
-                                label = { Text(tier.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    }
+                    Text("Avec quel poids as-tu validé ce standard proprement ?")
+                    SmartWeightSelector(
+                        selectedWeightKg = chosenWeight,
+                        adjustableMode = adjustableMode,
+                        plateInventory = plateInventory,
+                        onSelectWeight = { chosenWeight = it }
+                    )
                 }
             },
             confirmButton = {
@@ -312,7 +316,7 @@ fun BenchmarksScreen(
                     onSaveBenchmark(activeLogBench.id, chosenWeight, null)
                     loggingBenchmark = null
                 }) {
-                    Text("Enregistrer $chosenWeight kg")
+                    Text("Enregistrer ${AdjustableKettlebellEngine.formatKg(chosenWeight)}")
                 }
             },
             dismissButton = {
@@ -340,7 +344,7 @@ fun BenchmarksScreen(
 @Composable
 private fun BenchmarkTimerDialog(
     benchmark: KettlebellBenchmark,
-    weightKg: Int,
+    weightKg: Double,
     shokzAudioMode: Boolean,
     onDismiss: () -> Unit,
     onValidate: (elapsedSeconds: Int) -> Unit
@@ -390,7 +394,7 @@ private fun BenchmarkTimerDialog(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Kettlebell : $weightKg kg",
+                    text = "Kettlebell : ${AdjustableKettlebellEngine.formatKg(weightKg)}",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -428,7 +432,7 @@ private fun BenchmarkTimerDialog(
                 onClick = { onValidate(elapsed.coerceAtLeast(1)) },
                 enabled = elapsed > 0
             ) {
-                Text("Valider ($weightKg kg)")
+                Text("Valider (${AdjustableKettlebellEngine.formatKg(weightKg)})")
             }
         },
         dismissButton = {

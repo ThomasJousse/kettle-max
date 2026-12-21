@@ -10,6 +10,7 @@ import com.kettlemax.app.data.local.SavedWorkoutEntity
 import com.kettlemax.app.data.local.WorkoutSessionEntity
 import com.kettlemax.app.data.preferences.UserPreferencesRepository
 import com.kettlemax.app.domain.engine.ProgressionEngine
+import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.ProgressionAdvice
 import com.kettlemax.app.domain.model.RpeFeedback
 import com.kettlemax.app.domain.model.UserProfile
@@ -21,10 +22,12 @@ import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 data class ExercisePerformanceLog(
     val exerciseId: String,
-    val weightKg: Int,
+    val weightKg: Double,
     val bestSetReps: Int,
     val totalVolumeKg: Int
 )
@@ -73,11 +76,12 @@ class KettleMaxRepository(
         dao.deleteSavedWorkout(id)
     }
 
-    suspend fun saveBenchmarkResult(benchmarkId: String, weightKg: Int, timeSeconds: Int? = null) {
+    suspend fun saveBenchmarkResult(benchmarkId: String, weightKg: Double, timeSeconds: Int? = null) {
         dao.upsertBenchmarkResult(
             BenchmarkResultEntity(
                 benchmarkId = benchmarkId,
-                validatedWeightKg = weightKg,
+                validatedWeightKg = weightKg.roundToInt(),
+                exactWeightKg = weightKg,
                 bestTimeSeconds = timeSeconds,
                 achievedAtMillis = System.currentTimeMillis()
             )
@@ -93,15 +97,20 @@ class KettleMaxRepository(
         exerciseLogs: List<ExercisePerformanceLog>
     ): SessionSaveResult {
         val now = System.currentTimeMillis()
+        val profile = prefs.getProfile()
         val recentSessions = dao.getAllSessions()
         val consecutiveEasy = recentSessions
-            .takeWhile { it.weightKg == plan.weightKg && it.rpeFeedback == RpeFeedback.EASY.name }
+            .takeWhile { abs(it.displayWeightKg - plan.weightKg) < 0.25 && it.rpeFeedback == RpeFeedback.EASY.name }
             .count()
 
+        val preferMicro = BodyZone.UPPER_BODY in plan.zones || BodyZone.CORE in plan.zones
         val advice = ProgressionEngine.evaluateNextStep(
             currentWeightKg = plan.weightKg,
             feedback = feedback,
-            consecutiveEasyAtSameWeight = consecutiveEasy
+            consecutiveEasyAtSameWeight = consecutiveEasy,
+            adjustableMode = profile.adjustableKbMode,
+            plateInventory = profile.plateInventory,
+            preferMicroJump = preferMicro
         )
 
         val sessionId = dao.insertSession(
@@ -114,7 +123,8 @@ class KettleMaxRepository(
                 formatName = plan.format.name,
                 levelName = plan.level.name,
                 zonesCsv = plan.zones.joinToString(",") { it.name },
-                weightKg = plan.weightKg,
+                weightKg = plan.weightKg.roundToInt(),
+                exactWeightKg = plan.weightKg,
                 durationSeconds = durationSeconds,
                 totalReps = totalReps,
                 totalTonnageKg = totalTonnageKg,
@@ -132,26 +142,30 @@ class KettleMaxRepository(
                     week = plan.programWeek,
                     dayNumber = plan.programDay,
                     completedAtMillis = now,
-                    weightKg = plan.weightKg
+                    weightKg = plan.weightKg.roundToInt(),
+                    exactWeightKg = plan.weightKg
                 )
             )
         }
 
         val brokenPrs = mutableListOf<String>()
         for (log in exerciseLogs) {
-            if (log.weightKg <= 0 || log.totalVolumeKg <= 0) continue
+            if (log.weightKg <= 0.0 || log.totalVolumeKg <= 0) continue
             val existing = dao.getPersonalRecord(log.exerciseId)
+            val existingWeight = existing?.displayMaxWeightKg ?: 0.0
             val isNewPr = existing == null ||
-                log.weightKg > existing.maxWeightKg ||
-                (log.weightKg == existing.maxWeightKg && log.bestSetReps > existing.maxRepsAtMaxWeight) ||
+                log.weightKg > existingWeight + 0.01 ||
+                (abs(log.weightKg - existingWeight) < 0.01 && log.bestSetReps > existing.maxRepsAtMaxWeight) ||
                 log.totalVolumeKg > existing.maxSessionVolumeKg
 
             if (isNewPr) {
                 brokenPrs.add(log.exerciseId)
+                val bestWeight = maxOf(existingWeight, log.weightKg)
                 val updated = PersonalRecordEntity(
                     exerciseId = log.exerciseId,
-                    maxWeightKg = maxOf(existing?.maxWeightKg ?: 0, log.weightKg),
-                    maxRepsAtMaxWeight = if (log.weightKg > (existing?.maxWeightKg ?: 0)) {
+                    maxWeightKg = bestWeight.roundToInt(),
+                    exactMaxWeightKg = bestWeight,
+                    maxRepsAtMaxWeight = if (log.weightKg > existingWeight + 0.01) {
                         log.bestSetReps
                     } else {
                         maxOf(existing?.maxRepsAtMaxWeight ?: 0, log.bestSetReps)
@@ -200,9 +214,6 @@ class KettleMaxRepository(
     }
 
     companion object {
-        /**
-         * Computes active weekly streak (consecutive weeks with >= 1 workout, including current week).
-         */
         fun computeActiveStreakDays(sessions: List<WorkoutSessionEntity>): Int {
             if (sessions.isEmpty()) return 0
             val zone = ZoneId.systemDefault()
@@ -219,7 +230,6 @@ class KettleMaxRepository(
             for (i in 1 until uniqueDates.size) {
                 val prev = uniqueDates[i - 1]
                 val curr = uniqueDates[i]
-                // Allow rest days (up to 2 days gap) for realistic strength-training streaks
                 if (!curr.isBefore(prev.minusDays(2))) {
                     streak++
                 } else {

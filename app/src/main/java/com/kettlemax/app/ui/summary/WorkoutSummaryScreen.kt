@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kettlemax.app.data.catalog.ExerciseCatalog
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.model.RpeFeedback
 import com.kettlemax.app.ui.PendingWorkoutSummary
 
@@ -41,7 +42,7 @@ import com.kettlemax.app.ui.PendingWorkoutSummary
 fun WorkoutSummaryScreen(
     summary: PendingWorkoutSummary,
     onSelectFeedback: (RpeFeedback) -> Unit,
-    onApplySuggestedWeight: (Int) -> Unit,
+    onApplySuggestedWeight: (Double) -> Unit,
     onDone: () -> Unit
 ) {
     val mins = summary.durationSeconds / 60
@@ -67,7 +68,7 @@ fun WorkoutSummaryScreen(
                 style = MaterialTheme.typography.headlineMedium
             )
             Text(
-                text = "Kettlebell ${summary.plan.weightKg} kg · ${summary.plan.format.label}",
+                text = "Kettlebell ${AdjustableKettlebellEngine.formatKg(summary.plan.weightKg)} · ${summary.plan.format.label}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -187,12 +188,12 @@ fun WorkoutSummaryScreen(
                         text = advice.detail,
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    if (advice.suggestedNextWeightKg != summary.plan.weightKg) {
+                    if (kotlin.math.abs(advice.suggestedNextWeightKg - summary.plan.weightKg) > 0.05) {
                         Button(
                             onClick = { onApplySuggestedWeight(advice.suggestedNextWeightKg) },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Passer mon poids par défaut à ${advice.suggestedNextWeightKg} kg")
+                            Text("Passer mon poids par défaut à ${AdjustableKettlebellEngine.formatKg(advice.suggestedNextWeightKg)}")
                         }
                     }
                 }

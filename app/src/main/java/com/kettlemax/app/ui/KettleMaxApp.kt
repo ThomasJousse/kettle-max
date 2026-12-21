@@ -103,8 +103,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
 
         if (!currentProfile.onboardingCompleted) {
             OnboardingScreen(
-                onComplete = { weight, level, duration, days ->
-                    vm.completeOnboarding(weight, level, duration, days)
+                onComplete = { weight, level, duration, days, adjustableMode, inv ->
+                    vm.completeOnboarding(weight, level, duration, days, adjustableMode, inv)
                 }
             )
             return@KettleMaxTheme
@@ -195,8 +195,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                 composable(Routes.GENERATOR) {
                     GeneratorScreen(
                         profile = currentProfile,
-                        onGenerate = { weight, level, zones, duration, format, warmup, cooldown, seed ->
-                            vm.openGeneratedWorkout(weight, level, zones, duration, format, warmup, cooldown, seed)
+                        onGenerate = { weight, level, zones, duration, format, warmup, cooldown, seed, twoBlock ->
+                            vm.openGeneratedWorkout(weight, level, zones, duration, format, warmup, cooldown, seed, twoBlock)
                             navController.navigate(Routes.WORKOUT_PREVIEW)
                         }
                     )
@@ -211,6 +211,7 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                 composable(Routes.PROGRESS) {
                     ProgressScreen(
                         currentWeightKg = currentProfile.defaultWeightKg,
+                        adjustableMode = currentProfile.adjustableKbMode,
                         sessions = sessions,
                         personalRecords = personalRecords,
                         benchmarkResults = benchmarkResults,
@@ -225,13 +226,15 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                 composable(Routes.BENCHMARKS) {
                     BenchmarksScreen(
                         currentWeightKg = currentProfile.defaultWeightKg,
+                        adjustableMode = currentProfile.adjustableKbMode,
+                        plateInventory = currentProfile.plateInventory,
                         shokzAudioMode = currentProfile.shokzAudioMode,
                         results = benchmarkResults,
                         onBack = { navController.popBackStack() },
                         onSaveBenchmark = { id, w, sec -> vm.saveBenchmarkResult(id, w, sec) },
                         onUpgradeDefaultWeight = { newW ->
                             vm.updateDefaultWeight(newW)
-                            vm.postStatusMessage("Kettlebell active passée à $newW kg !")
+                            vm.postStatusMessage("Kettlebell active passée à ${com.kettlemax.app.domain.engine.AdjustableKettlebellEngine.formatKg(newW)} !")
                         }
                     )
                 }
@@ -245,6 +248,7 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                         onInstallReadyUpdate = { vm.installReadyUpdate() },
                         onBack = { navController.popBackStack() },
                         onUpdateWeight = { vm.updateDefaultWeight(it) },
+                        onUpdateAdjustable = { adj, inv, twoBlk -> vm.updateAdjustableSettings(adj, inv, twoBlk) },
                         onUpdateLevel = { vm.updateLevel(it) },
                         onUpdateDarkTheme = { vm.updateDarkTheme(it) },
                         onUpdateAudio = { voice, beeps -> vm.updateAudioSettings(voice, beeps) },
@@ -264,6 +268,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     ProgramDetailScreen(
                         programId = programId,
                         defaultWeightKg = currentProfile.defaultWeightKg,
+                        adjustableMode = currentProfile.adjustableKbMode,
+                        plateInventory = currentProfile.plateInventory,
                         activeProgramId = currentProfile.activeProgramId,
                         completions = programCompletions,
                         onBack = { navController.popBackStack() },
@@ -291,6 +297,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     if (plan != null) {
                         WorkoutPreviewScreen(
                             plan = plan,
+                            adjustableMode = currentProfile.adjustableKbMode,
+                            plateInventory = currentProfile.plateInventory,
                             selectedReadiness = selectedReadiness,
                             readinessNote = readinessNote,
                             onSelectReadiness = { vm.setPreviewReadiness(it) },
@@ -311,6 +319,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     if (plan != null) {
                         WorkoutPlayerScreen(
                             plan = plan,
+                            adjustableMode = currentProfile.adjustableKbMode,
+                            plateInventory = currentProfile.plateInventory,
                             initialVoiceEnabled = currentProfile.voiceCoachEnabled,
                             initialBeepsEnabled = currentProfile.beepsEnabled,
                             shokzAudioMode = currentProfile.shokzAudioMode,

@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import com.kettlemax.app.MainActivity
 import com.kettlemax.app.R
 import com.kettlemax.app.data.preferences.UserPreferencesRepository
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
@@ -46,7 +47,7 @@ class ReminderWorker(
         return Result.success()
     }
 
-    private fun showReminderNotification(weightKg: Int) {
+    private fun showReminderNotification(weightKg: Double) {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ReminderScheduler.ensureChannel(applicationContext)
 
@@ -60,10 +61,11 @@ class ReminderWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val weightText = AdjustableKettlebellEngine.formatKg(weightKg)
         val notification = NotificationCompat.Builder(applicationContext, REMINDER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Séance Kettle Max du jour")
-            .setContentText("Ta kettlebell de $weightKg kg t'attend pour 20 min de renforcement full body !")
+            .setContentText("Ta kettlebell de $weightText t'attend pour 20 min de renforcement full body !")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)

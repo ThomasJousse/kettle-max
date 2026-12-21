@@ -42,6 +42,7 @@ object ReadinessAdaptationEngine {
         }
 
         val adaptedSteps = basePlan.mainSteps.map { step ->
+            if (step.isPlateChangeStep) return@map step
             when (readiness) {
                 DailyReadiness.TIRED -> {
                     val reducedSets = (step.sets - 1).coerceAtLeast(2)

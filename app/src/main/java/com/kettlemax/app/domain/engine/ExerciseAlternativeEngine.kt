@@ -41,6 +41,7 @@ object ExerciseAlternativeEngine {
     ): WorkoutPlan {
         if (mainStepIndex !in plan.mainSteps.indices) return plan
         val currentStep = plan.mainSteps[mainStepIndex]
+        if (currentStep.isPlateChangeStep) return plan
         val newExercise = ExerciseCatalog.byId[newExerciseId] ?: return plan
 
         val adapted = WeightAdaptationEngine.adaptStep(

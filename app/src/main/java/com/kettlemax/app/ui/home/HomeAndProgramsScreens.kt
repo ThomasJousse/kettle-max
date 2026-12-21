@@ -51,7 +51,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,11 +67,13 @@ import com.kettlemax.app.data.local.ProgramCompletionEntity
 import com.kettlemax.app.data.local.WorkoutSessionEntity
 import com.kettlemax.app.data.update.ReleaseInfo
 import com.kettlemax.app.data.update.UpdateUiState
+import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
+import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.ProgramSessionTemplate
 import com.kettlemax.app.domain.model.TrainingProgram
 import com.kettlemax.app.domain.model.UserProfile
-import com.kettlemax.app.domain.model.WeightTier
 import com.kettlemax.app.domain.model.WorkoutPlan
+import com.kettlemax.app.ui.components.SmartWeightSelector
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -83,10 +85,10 @@ fun HomeScreen(
     updateState: UpdateUiState,
     onDownloadUpdate: (ReleaseInfo) -> Unit,
     onInstallReadyUpdate: () -> Unit,
-    onQuickChangeWeight: (Int) -> Unit,
+    onQuickChangeWeight: (Double) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProgramDetail: (String) -> Unit,
-    onLaunchProgramSession: (TrainingProgram, ProgramSessionTemplate, Int) -> Unit,
+    onLaunchProgramSession: (TrainingProgram, ProgramSessionTemplate, Double) -> Unit,
     onOpenSavedWorkout: (WorkoutPlan) -> Unit,
     onRemoveSavedWorkout: (String) -> Unit,
     onGoToGenerator: () -> Unit,
@@ -161,7 +163,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "${profile.defaultWeightKg} kg",
+                                text = AdjustableKettlebellEngine.formatKg(profile.defaultWeightKg),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -297,7 +299,7 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "${nextSession.durationMinutes} min · ${nextSession.format.label} · Calibrée pour ${profile.defaultWeightKg} kg",
+                                text = "${nextSession.durationMinutes} min · ${nextSession.format.label} · Calibrée pour ${AdjustableKettlebellEngine.formatKg(profile.defaultWeightKg)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -460,7 +462,7 @@ fun HomeScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = "${fav.weightKg} kg · ${fav.durationMinutes} min",
+                                            text = "${AdjustableKettlebellEngine.formatKg(fav.weightKg)} · ${fav.durationMinutes} min",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -534,26 +536,15 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WeightTier.entries.forEach { tier ->
-                        val selected = tier.kg == profile.defaultWeightKg
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                onQuickChangeWeight(tier.kg)
-                                showWeightSheet = false
-                            },
-                            label = { Text(tier.label, fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
+                SmartWeightSelector(
+                    selectedWeightKg = profile.defaultWeightKg,
+                    adjustableMode = profile.adjustableKbMode,
+                    plateInventory = profile.plateInventory,
+                    onSelectWeight = {
+                        onQuickChangeWeight(it)
+                        showWeightSheet = false
                     }
-                }
+                )
                 Spacer(Modifier.height(20.dp))
             }
         }
@@ -766,15 +757,17 @@ private fun ProgramCatalogCard(
 @Composable
 fun ProgramDetailScreen(
     programId: String,
-    defaultWeightKg: Int,
+    defaultWeightKg: Double,
+    adjustableMode: Boolean,
+    plateInventory: PlateInventory,
     activeProgramId: String,
     completions: List<ProgramCompletionEntity>,
     onBack: () -> Unit,
     onSetActiveProgram: (String) -> Unit,
-    onSelectSession: (TrainingProgram, ProgramSessionTemplate, Int) -> Unit
+    onSelectSession: (TrainingProgram, ProgramSessionTemplate, Double) -> Unit
 ) {
     val program = remember(programId) { ProgramCatalog.findById(programId) }
-    var selectedWeight by remember(defaultWeightKg) { mutableIntStateOf(defaultWeightKg) }
+    var selectedWeight by remember(defaultWeightKg) { mutableDoubleStateOf(defaultWeightKg) }
     val completedKeys = remember(completions) { completions.map { it.completionKey }.toSet() }
     val groupedByWeek = remember(program) { program.sessions.groupBy { it.week } }
 
@@ -870,22 +863,12 @@ fun ProgramDetailScreen(
                         text = "Calibrer les séances pour ta kettlebell :",
                         style = MaterialTheme.typography.titleMedium
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        WeightTier.entries.forEach { tier ->
-                            FilterChip(
-                                selected = selectedWeight == tier.kg,
-                                onClick = { selectedWeight = tier.kg },
-                                label = { Text(tier.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    }
+                    SmartWeightSelector(
+                        selectedWeightKg = selectedWeight,
+                        adjustableMode = adjustableMode,
+                        plateInventory = plateInventory,
+                        onSelectWeight = { selectedWeight = it }
+                    )
                 }
             }
 
