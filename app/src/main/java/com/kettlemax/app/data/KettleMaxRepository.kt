@@ -1,0 +1,216 @@
+package com.kettlemax.app.data
+
+import com.kettlemax.app.data.backup.BackupSerializer
+import com.kettlemax.app.data.backup.KettleMaxBackup
+import com.kettlemax.app.data.local.KettleMaxDao
+import com.kettlemax.app.data.local.PersonalRecordEntity
+import com.kettlemax.app.data.local.ProgramCompletionEntity
+import com.kettlemax.app.data.local.SavedWorkoutEntity
+import com.kettlemax.app.data.local.WorkoutSessionEntity
+import com.kettlemax.app.data.preferences.UserPreferencesRepository
+import com.kettlemax.app.domain.engine.ProgressionEngine
+import com.kettlemax.app.domain.model.ProgressionAdvice
+import com.kettlemax.app.domain.model.RpeFeedback
+import com.kettlemax.app.domain.model.UserProfile
+import com.kettlemax.app.domain.model.WorkoutPlan
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class ExercisePerformanceLog(
+    val exerciseId: String,
+    val weightKg: Int,
+    val bestSetReps: Int,
+    val totalVolumeKg: Int
+)
+
+data class SessionSaveResult(
+    val sessionId: Long,
+    val advice: ProgressionAdvice,
+    val brokenPrExerciseIds: List<String>
+)
+
+class KettleMaxRepository(
+    private val dao: KettleMaxDao,
+    private val prefs: UserPreferencesRepository
+) {
+    private val planJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    val userProfileFlow: Flow<UserProfile> = prefs.userProfileFlow
+    val sessionsFlow: Flow<List<WorkoutSessionEntity>> = dao.observeSessions()
+    val personalRecordsFlow: Flow<List<PersonalRecordEntity>> = dao.observePersonalRecords()
+    val programCompletionsFlow: Flow<List<ProgramCompletionEntity>> = dao.observeProgramCompletions()
+
+    val savedWorkoutsFlow: Flow<List<WorkoutPlan>> = dao.observeSavedWorkouts().map { list ->
+        list.mapNotNull { entity ->
+            runCatching { planJson.decodeFromString<WorkoutPlan>(entity.planJson) }.getOrNull()
+        }
+    }
+
+    suspend fun saveUserProfile(profile: UserProfile) = prefs.saveProfile(profile)
+
+    suspend fun updateUserProfile(transform: (UserProfile) -> UserProfile) = prefs.updateProfile(transform)
+
+    suspend fun saveFavoriteWorkout(plan: WorkoutPlan) {
+        val marked = plan.copy(isFavorite = true)
+        dao.upsertSavedWorkout(
+            SavedWorkoutEntity(
+                id = marked.id,
+                title = marked.title,
+                createdAtMillis = System.currentTimeMillis(),
+                planJson = planJson.encodeToString(marked)
+            )
+        )
+    }
+
+    suspend fun removeFavoriteWorkout(id: String) {
+        dao.deleteSavedWorkout(id)
+    }
+
+    suspend fun logCompletedSession(
+        plan: WorkoutPlan,
+        durationSeconds: Int,
+        totalReps: Int,
+        totalTonnageKg: Int,
+        feedback: RpeFeedback,
+        exerciseLogs: List<ExercisePerformanceLog>
+    ): SessionSaveResult {
+        val now = System.currentTimeMillis()
+        val recentSessions = dao.getAllSessions()
+        val consecutiveEasy = recentSessions
+            .takeWhile { it.weightKg == plan.weightKg && it.rpeFeedback == RpeFeedback.EASY.name }
+            .count()
+
+        val advice = ProgressionEngine.evaluateNextStep(
+            currentWeightKg = plan.weightKg,
+            feedback = feedback,
+            consecutiveEasyAtSameWeight = consecutiveEasy
+        )
+
+        val sessionId = dao.insertSession(
+            WorkoutSessionEntity(
+                timestampMillis = now,
+                title = plan.title,
+                programId = plan.programId,
+                programWeek = plan.programWeek,
+                programDay = plan.programDay,
+                formatName = plan.format.name,
+                levelName = plan.level.name,
+                zonesCsv = plan.zones.joinToString(",") { it.name },
+                weightKg = plan.weightKg,
+                durationSeconds = durationSeconds,
+                totalReps = totalReps,
+                totalTonnageKg = totalTonnageKg,
+                rpeFeedback = feedback.name,
+                adviceHeadline = advice.headline
+            )
+        )
+
+        if (plan.programId != null && plan.programWeek != null && plan.programDay != null) {
+            val key = "${plan.programId}_w${plan.programWeek}_d${plan.programDay}"
+            dao.upsertProgramCompletion(
+                ProgramCompletionEntity(
+                    completionKey = key,
+                    programId = plan.programId,
+                    week = plan.programWeek,
+                    dayNumber = plan.programDay,
+                    completedAtMillis = now,
+                    weightKg = plan.weightKg
+                )
+            )
+        }
+
+        val brokenPrs = mutableListOf<String>()
+        for (log in exerciseLogs) {
+            if (log.weightKg <= 0 || log.totalVolumeKg <= 0) continue
+            val existing = dao.getPersonalRecord(log.exerciseId)
+            val isNewPr = existing == null ||
+                log.weightKg > existing.maxWeightKg ||
+                (log.weightKg == existing.maxWeightKg && log.bestSetReps > existing.maxRepsAtMaxWeight) ||
+                log.totalVolumeKg > existing.maxSessionVolumeKg
+
+            if (isNewPr) {
+                brokenPrs.add(log.exerciseId)
+                val updated = PersonalRecordEntity(
+                    exerciseId = log.exerciseId,
+                    maxWeightKg = maxOf(existing?.maxWeightKg ?: 0, log.weightKg),
+                    maxRepsAtMaxWeight = if (log.weightKg > (existing?.maxWeightKg ?: 0)) {
+                        log.bestSetReps
+                    } else {
+                        maxOf(existing?.maxRepsAtMaxWeight ?: 0, log.bestSetReps)
+                    },
+                    maxSessionVolumeKg = maxOf(existing?.maxSessionVolumeKg ?: 0, log.totalVolumeKg),
+                    achievedAtMillis = now
+                )
+                dao.upsertPersonalRecord(updated)
+            }
+        }
+
+        return SessionSaveResult(
+            sessionId = sessionId,
+            advice = advice,
+            brokenPrExerciseIds = brokenPrs.distinct()
+        )
+    }
+
+    suspend fun exportBackupJson(): String {
+        val backup = KettleMaxBackup(
+            exportedAtMillis = System.currentTimeMillis(),
+            profile = prefs.getProfile(),
+            sessions = dao.getAllSessions(),
+            personalRecords = dao.getAllPersonalRecords(),
+            savedWorkouts = dao.getAllSavedWorkouts(),
+            programCompletions = dao.getAllProgramCompletions()
+        )
+        return BackupSerializer.encode(backup)
+    }
+
+    suspend fun importBackupJson(rawJson: String): KettleMaxBackup {
+        val backup = BackupSerializer.decode(rawJson)
+        prefs.saveProfile(backup.profile)
+        dao.clearSessions()
+        dao.clearPersonalRecords()
+        dao.clearSavedWorkouts()
+        dao.clearProgramCompletions()
+        dao.insertSessions(backup.sessions)
+        dao.upsertPersonalRecords(backup.personalRecords)
+        dao.upsertSavedWorkouts(backup.savedWorkouts)
+        dao.upsertProgramCompletions(backup.programCompletions)
+        return backup
+    }
+
+    companion object {
+        /**
+         * Computes active weekly streak (consecutive weeks with >= 1 workout, including current week).
+         */
+        fun computeActiveStreakDays(sessions: List<WorkoutSessionEntity>): Int {
+            if (sessions.isEmpty()) return 0
+            val zone = ZoneId.systemDefault()
+            val uniqueDates = sessions
+                .map { Instant.ofEpochMilli(it.timestampMillis).atZone(zone).toLocalDate() }
+                .distinct()
+                .sortedDescending()
+
+            val today = LocalDate.now(zone)
+            val latest = uniqueDates.first()
+            if (latest.isBefore(today.minusDays(2))) return 0
+
+            var streak = 1
+            for (i in 1 until uniqueDates.size) {
+                val prev = uniqueDates[i - 1]
+                val curr = uniqueDates[i]
+                // Allow rest days (up to 2 days gap) for realistic strength-training streaks
+                if (!curr.isBefore(prev.minusDays(2))) {
+                    streak++
+                } else {
+                    break
+                }
+            }
+            return streak
+        }
+    }
+}

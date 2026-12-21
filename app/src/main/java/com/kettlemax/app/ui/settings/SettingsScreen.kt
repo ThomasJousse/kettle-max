@@ -1,0 +1,529 @@
+package com.kettlemax.app.ui.settings
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.kettlemax.app.BuildConfig
+import com.kettlemax.app.audio.WorkoutAudioCoach
+import com.kettlemax.app.data.update.ReleaseInfo
+import com.kettlemax.app.data.update.UpdateUiState
+import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.UserProfile
+import com.kettlemax.app.domain.model.WeightTier
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    profile: UserProfile,
+    updateState: UpdateUiState,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: (ReleaseInfo) -> Unit,
+    onInstallReadyUpdate: () -> Unit,
+    onBack: () -> Unit,
+    onUpdateWeight: (Int) -> Unit,
+    onUpdateLevel: (FitnessLevel) -> Unit,
+    onUpdateDarkTheme: (Boolean) -> Unit,
+    onUpdateAudio: (Boolean, Boolean) -> Unit,
+    onUpdateReminders: (Boolean, Int, Int, List<Int>) -> Unit,
+    onExportJson: suspend () -> String,
+    onImportJson: (String) -> Unit,
+    onShowMessage: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val testCoach = remember {
+        WorkoutAudioCoach(context, voiceEnabled = true, beepsEnabled = true)
+    }
+    DisposableEffect(Unit) {
+        onDispose { testCoach.release() }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onUpdateReminders(true, profile.reminderHour, profile.reminderMinute, profile.reminderDays)
+            onShowMessage("Rappels d'entraînement activés")
+        } else {
+            onShowMessage("Permission notifications refusée")
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val json = onExportJson()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                }.onSuccess {
+                    onShowMessage("Sauvegarde JSON exportée avec succès")
+                }.onFailure {
+                    onShowMessage("Impossible d'exporter le fichier")
+                }
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                if (raw != null) {
+                    onImportJson(raw)
+                }
+            }.onFailure {
+                onShowMessage("Impossible de lire le fichier sélectionné")
+            }
+        }
+    }
+
+    val dayLabels = listOf(1 to "L", 2 to "M", 3 to "M", 4 to "J", 5 to "V", 6 to "S", 7 to "D")
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Réglages") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Default Kettlebell & Level
+            item {
+                SettingsCard(title = "Profil & Matériel") {
+                    Text("Kettlebell active par défaut :", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        WeightTier.entries.forEach { tier ->
+                            FilterChip(
+                                selected = profile.defaultWeightKg == tier.kg,
+                                onClick = { onUpdateWeight(tier.kg) },
+                                label = { Text(tier.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Niveau :", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FitnessLevel.entries.forEach { lvl ->
+                            FilterChip(
+                                selected = profile.level == lvl,
+                                onClick = { onUpdateLevel(lvl) },
+                                label = { Text(lvl.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Appearance
+            item {
+                SettingsCard(title = "Apparence") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Mode Sombre « Acier & Ambre »", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Contraste maximal et économie OLED pendant l'effort",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = profile.darkTheme, onCheckedChange = onUpdateDarkTheme)
+                    }
+                }
+            }
+
+            // Audio Coach
+            item {
+                SettingsCard(title = "Coaching Audio (Pendant séance)") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Voix de synthèse FR (TTS)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Annonce exercices, changements gauche/droite (avec ducking musique)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = profile.voiceCoachEnabled,
+                            onCheckedChange = { onUpdateAudio(it, profile.beepsEnabled) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Bips sonores 3-2-1 & Cloche", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Signaux rythmiques pour chronos et transitions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = profile.beepsEnabled,
+                            onCheckedChange = { onUpdateAudio(profile.voiceCoachEnabled, it) }
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            testCoach.voiceEnabled = true
+                            testCoach.beepsEnabled = true
+                            testCoach.playStartBell()
+                            testCoach.speak("Kettle Max prêt ! Bras gauche, c'est parti.")
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text("Tester le coach vocal")
+                    }
+                }
+            }
+
+            // Local Reminders
+            item {
+                SettingsCard(title = "Rappels d'entraînement locaux") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Activer les rappels", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Notification locale les jours sélectionnés",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = profile.remindersEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onUpdateReminders(enabled, profile.reminderHour, profile.reminderMinute, profile.reminderDays)
+                                }
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dayLabels.forEach { (dayNum, label) ->
+                            val active = dayNum in profile.reminderDays
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        val updated = if (active && profile.reminderDays.size > 1) {
+                                            profile.reminderDays - dayNum
+                                        } else {
+                                            (profile.reminderDays + dayNum).distinct().sorted()
+                                        }
+                                        onUpdateReminders(profile.remindersEnabled, profile.reminderHour, profile.reminderMinute, updated)
+                                    },
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Heure : %02d:%02d".format(profile.reminderHour, profile.reminderMinute),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val newHour = (profile.reminderHour - 1 + 24) % 24
+                                    onUpdateReminders(profile.remindersEnabled, newHour, profile.reminderMinute, profile.reminderDays)
+                                }
+                            ) { Text("-1h") }
+                            OutlinedButton(
+                                onClick = {
+                                    val newHour = (profile.reminderHour + 1) % 24
+                                    onUpdateReminders(profile.remindersEnabled, newHour, profile.reminderMinute, profile.reminderDays)
+                                }
+                            ) { Text("+1h") }
+                        }
+                    }
+                }
+            }
+
+            // GitHub 1-Tap App Updates
+            item {
+                SettingsCard(title = "Mises à jour de l'application (GitHub)") {
+                    Text(
+                        text = "Version installée : v${BuildConfig.VERSION_NAME} · Dépôt : ${BuildConfig.GITHUB_REPO}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    when (updateState) {
+                        UpdateUiState.Idle -> {
+                            Text(
+                                text = "Vérification automatique au démarrage ou en 1 clic ci-dessous.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        UpdateUiState.Checking -> {
+                            Text(
+                                text = "Vérification sur GitHub Releases…",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        UpdateUiState.UpToDate -> {
+                            Text(
+                                text = "✓ Tu utilises déjà la dernière version (v${BuildConfig.VERSION_NAME}).",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                        is UpdateUiState.Available -> {
+                            Text(
+                                text = "Nouvelle version disponible : v${updateState.release.versionName}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (updateState.release.releaseNotes.isNotBlank()) {
+                                Text(
+                                    text = updateState.release.releaseNotes,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Button(
+                                onClick = { onDownloadUpdate(updateState.release) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text("Télécharger & installer v${updateState.release.versionName}")
+                            }
+                        }
+                        is UpdateUiState.Downloading -> {
+                            Text(
+                                text = "Téléchargement de v${updateState.release.versionName}… ${updateState.progressPercent}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            LinearProgressIndicator(
+                                progress = { updateState.progressPercent / 100f },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                        }
+                        is UpdateUiState.ReadyToInstall -> {
+                            Text(
+                                text = "APK v${updateState.release.versionName} téléchargé et prêt à être installé.",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                            Button(
+                                onClick = onInstallReadyUpdate,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text("Installer v${updateState.release.versionName} maintenant")
+                            }
+                        }
+                        is UpdateUiState.Error -> {
+                            Text(
+                                text = "Erreur : ${updateState.message}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+
+                    if (updateState !is UpdateUiState.Downloading && updateState !is UpdateUiState.Checking) {
+                        OutlinedButton(
+                            onClick = onCheckUpdates,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text("Vérifier les mises à jour")
+                        }
+                    }
+                }
+            }
+
+            // Local Backup Export / Import JSON
+            item {
+                SettingsCard(title = "Sauvegarde locale (100 % hors-ligne)") {
+                    Text(
+                        text = "Exporte ton historique, tes records personnels, tes favoris et ton profil en JSON pour les transférer facilement sur un nouveau téléphone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { exportLauncher.launch("kettle_max_backup.json") },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Exporter JSON")
+                        }
+                        OutlinedButton(
+                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Importer JSON")
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            content()
+        }
+    }
+}

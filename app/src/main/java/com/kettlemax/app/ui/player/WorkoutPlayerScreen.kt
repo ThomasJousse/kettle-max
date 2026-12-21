@@ -1,0 +1,772 @@
+package com.kettlemax.app.ui.player
+
+import android.app.Activity
+import android.view.WindowManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.VoiceOverOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.kettlemax.app.audio.WorkoutAudioCoach
+import com.kettlemax.app.data.ExercisePerformanceLog
+import com.kettlemax.app.data.catalog.ExerciseCatalog
+import com.kettlemax.app.domain.model.ExercisePhase
+import com.kettlemax.app.domain.model.WeightTier
+import com.kettlemax.app.domain.model.WorkoutExerciseStep
+import com.kettlemax.app.domain.model.WorkoutFormat
+import com.kettlemax.app.domain.model.WorkoutPlan
+import com.kettlemax.app.ui.components.KettlebellExerciseCanvas
+import kotlinx.coroutines.delay
+
+private data class FlattenedPlayerBlock(
+    val step: WorkoutExerciseStep,
+    val setNumber: Int,
+    val totalSets: Int,
+    val sideLabel: String? = null, // "Bras Gauche" / "Bras Droit" for unilateral
+    val restAfterSeconds: Int
+)
+
+private enum class PlayerState {
+    WORK, REST
+}
+
+@Composable
+fun WorkoutPlayerScreen(
+    plan: WorkoutPlan,
+    initialVoiceEnabled: Boolean,
+    initialBeepsEnabled: Boolean,
+    onExit: () -> Unit,
+    onWorkoutFinished: (
+        durationSeconds: Int,
+        totalReps: Int,
+        totalTonnageKg: Int,
+        exerciseLogs: List<ExercisePerformanceLog>
+    ) -> Unit
+) {
+    val context = LocalContext.current
+
+    // Keep screen awake during workout!
+    DisposableEffect(context) {
+        val window = (context as? Activity)?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    var voiceEnabled by remember { mutableStateOf(initialVoiceEnabled) }
+    var beepsEnabled by remember { mutableStateOf(initialBeepsEnabled) }
+
+    val audioCoach = remember {
+        WorkoutAudioCoach(context, voiceEnabled = initialVoiceEnabled, beepsEnabled = initialBeepsEnabled)
+    }
+    DisposableEffect(Unit) {
+        onDispose { audioCoach.release() }
+    }
+    LaunchedEffect(voiceEnabled, beepsEnabled) {
+        audioCoach.voiceEnabled = voiceEnabled
+        audioCoach.beepsEnabled = beepsEnabled
+    }
+
+    // Flatten plan into executable blocks (handles Sets/Reps, Circuit/HIIT, EMOM, Complex & L/R sides)
+    val blocks = remember(plan) { buildExecutionQueue(plan) }
+
+    var currentIndex by remember { mutableIntStateOf(0) }
+    var playerState by remember { mutableStateOf(PlayerState.WORK) }
+    var isPaused by remember { mutableStateOf(false) }
+    var totalElapsedSeconds by remember { mutableIntStateOf(0) }
+    var showExitDialog by remember { mutableStateOf(false) }
+
+    val currentBlock = blocks.getOrNull(currentIndex)
+    val currentExercise = remember(currentBlock) {
+        currentBlock?.let { ExerciseCatalog.findById(it.step.exerciseId) }
+    }
+
+    // Live adjustable reps & weight for the current set
+    var liveReps by remember(currentIndex) {
+        mutableIntStateOf(currentBlock?.step?.reps ?: 10)
+    }
+    var liveWeightKg by remember(currentIndex) {
+        mutableIntStateOf(currentBlock?.step?.weightKg ?: plan.weightKg)
+    }
+
+    // Countdown timer for timed work blocks, EMOM, or rest periods
+    var remainingSeconds by remember(currentIndex, playerState) {
+        val initial = when {
+            currentBlock == null -> 0
+            playerState == PlayerState.REST -> currentBlock.restAfterSeconds
+            currentBlock.step.isTimed -> currentBlock.step.workSeconds ?: 35
+            plan.format == WorkoutFormat.EMOM && currentBlock.step.phase == ExercisePhase.MAIN -> 60
+            else -> 0
+        }
+        mutableIntStateOf(initial)
+    }
+
+    // Performance accumulator
+    val loggedSets = remember { mutableStateListOf<Triple<String, Int, Int>>() } // exerciseId, reps, weightKg
+
+    fun finishWorkoutNow() {
+        audioCoach.announceWorkoutComplete()
+        val totalReps = loggedSets.sumOf { it.second }
+        val totalTonnage = loggedSets.sumOf { it.second * it.third }
+        val groupedLogs = loggedSets.groupBy { it.first }.map { (exId, entries) ->
+            val maxW = entries.maxOfOrNull { it.third } ?: 0
+            val bestReps = entries.filter { it.third == maxW }.maxOfOrNull { it.second } ?: 0
+            val vol = entries.sumOf { it.second * it.third }
+            ExercisePerformanceLog(exId, maxW, bestReps, vol)
+        }
+        onWorkoutFinished(
+            totalElapsedSeconds.coerceAtLeast(1),
+            totalReps,
+            totalTonnage,
+            groupedLogs
+        )
+    }
+
+    fun recordCurrentSet() {
+        val blk = blocks.getOrNull(currentIndex) ?: return
+        if (blk.step.phase == ExercisePhase.MAIN) {
+            val effectiveReps = if (blk.step.isTimed) {
+                ((blk.step.workSeconds ?: 30) / 3).coerceAtLeast(4)
+            } else {
+                liveReps
+            }
+            loggedSets.add(Triple(blk.step.exerciseId, effectiveReps, liveWeightKg))
+        }
+    }
+
+    fun moveToNextBlock() {
+        if (currentIndex + 1 >= blocks.size) {
+            finishWorkoutNow()
+        } else {
+            val prevBlock = blocks[currentIndex]
+            currentIndex += 1
+            playerState = PlayerState.WORK
+            val nextBlock = blocks[currentIndex]
+            val nextEx = ExerciseCatalog.findById(nextBlock.step.exerciseId)
+            if (prevBlock.step.exerciseId == nextBlock.step.exerciseId && nextBlock.sideLabel != null && prevBlock.sideLabel != nextBlock.sideLabel) {
+                audioCoach.announceSideSwitch(nextBlock.sideLabel)
+            } else {
+                audioCoach.announceExerciseStart(nextEx.name, nextBlock.sideLabel)
+            }
+        }
+    }
+
+    fun completeWorkBlock() {
+        val blk = blocks.getOrNull(currentIndex) ?: return
+        recordCurrentSet()
+        if (currentIndex + 1 >= blocks.size) {
+            finishWorkoutNow()
+        } else if (blk.restAfterSeconds > 0) {
+            playerState = PlayerState.REST
+            val nextEx = ExerciseCatalog.findById(blocks[currentIndex + 1].step.exerciseId)
+            audioCoach.announceRest(blk.restAfterSeconds, nextEx.name)
+        } else {
+            moveToNextBlock()
+        }
+    }
+
+    // Initial voice announcement
+    LaunchedEffect(Unit) {
+        delay(350)
+        val first = blocks.firstOrNull()
+        if (first != null) {
+            val ex = ExerciseCatalog.findById(first.step.exerciseId)
+            audioCoach.announceExerciseStart(ex.name, first.sideLabel)
+        }
+    }
+
+    // Global elapsed timer
+    LaunchedEffect(isPaused) {
+        while (!isPaused) {
+            delay(1000L)
+            totalElapsedSeconds += 1
+        }
+    }
+
+    // Active countdown ticker (timed work, EMOM, or Rest)
+    val isCountdownActive = remember(currentBlock, playerState, plan.format) {
+        if (currentBlock == null) false
+        else playerState == PlayerState.REST ||
+            currentBlock.step.isTimed ||
+            (plan.format == WorkoutFormat.EMOM && currentBlock.step.phase == ExercisePhase.MAIN)
+    }
+
+    LaunchedEffect(currentIndex, playerState, isPaused, isCountdownActive) {
+        if (!isCountdownActive || isPaused) return@LaunchedEffect
+        while (!isPaused && remainingSeconds > 0) {
+            delay(1000L)
+            remainingSeconds -= 1
+            if (remainingSeconds in 1..3) {
+                audioCoach.playCountdownTick()
+            } else if (playerState == PlayerState.WORK && remainingSeconds == (currentBlock?.step?.workSeconds ?: 0) / 2 && remainingSeconds >= 10) {
+                audioCoach.speak("Mi-temps !")
+            }
+            if (remainingSeconds <= 0) {
+                if (playerState == PlayerState.WORK) {
+                    completeWorkBlock()
+                } else {
+                    moveToNextBlock()
+                }
+                break
+            }
+        }
+    }
+
+    if (currentBlock == null || currentExercise == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Button(onClick = onExit) { Text("Retour") }
+        }
+        return
+    }
+
+    val nextExerciseName = blocks.getOrNull(currentIndex + 1)?.let {
+        ExerciseCatalog.findById(it.step.exerciseId).name
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Top HUD: Close, Progress, Elapsed Time, Audio Toggles
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { showExitDialog = true }) {
+                Icon(Icons.Default.Close, contentDescription = "Quitter")
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "${currentBlock.step.phase.label.uppercase()} · ${currentIndex + 1}/${blocks.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = formatClock(totalElapsedSeconds),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row {
+                IconButton(onClick = { voiceEnabled = !voiceEnabled }) {
+                    Icon(
+                        imageVector = if (voiceEnabled) Icons.Default.RecordVoiceOver else Icons.Default.VoiceOverOff,
+                        contentDescription = "Voix",
+                        tint = if (voiceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { beepsEnabled = !beepsEnabled }) {
+                    Icon(
+                        imageVector = if (beepsEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                        contentDescription = "Bips",
+                        tint = if (beepsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        LinearProgressIndicator(
+            progress = { (currentIndex + 1).toFloat() / blocks.size.coerceAtLeast(1).toFloat() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(4.dp)),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        )
+
+        if (playerState == PlayerState.WORK) {
+            // WORK PHASE UI
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = currentExercise.name,
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
+                )
+
+                // Set & Side badges
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "Série ${currentBlock.setNumber} / ${currentBlock.totalSets}",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                    if (currentBlock.sideLabel != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = currentBlock.sideLabel.uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    if (currentBlock.step.phase == ExercisePhase.MAIN) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "$liveWeightKg kg",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Live animated biomechanical exercise diagram
+                KettlebellExerciseCanvas(
+                    animationKind = currentExercise.animationKind,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    isPlaying = !isPaused,
+                    showPhaseBadge = true
+                )
+
+                // Giant legible readout (Floor-distance readable!)
+                if (isCountdownActive) {
+                    Text(
+                        text = formatClock(remainingSeconds),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = if (remainingSeconds <= 3) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                    if (plan.format == WorkoutFormat.EMOM && currentBlock.step.phase == ExercisePhase.MAIN) {
+                        Text(
+                            text = "Objectif dans la minute : $liveReps reps · puis repos",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "$liveReps REPS",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                // Live adjustments for reps & weight on Main phase
+                if (currentBlock.step.phase == ExercisePhase.MAIN) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (!currentBlock.step.isTimed) {
+                            LiveStepperChip(
+                                label = "Reps",
+                                value = "$liveReps",
+                                onMinus = { liveReps = (liveReps - 1).coerceAtLeast(1) },
+                                onPlus = { liveReps = (liveReps + 1).coerceAtMost(50) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        LiveStepperChip(
+                            label = "Poids",
+                            value = "$liveWeightKg kg",
+                            onMinus = { liveWeightKg = WeightTier.fromKg(liveWeightKg).previousTier().kg },
+                            onPlus = { liveWeightKg = WeightTier.fromKg(liveWeightKg).nextTier().kg },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Key coaching cue
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "💡 ${currentExercise.executionSteps.firstOrNull().orEmpty()} · ${currentExercise.breathingCue}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp),
+                        maxLines = 2
+                    )
+                }
+            }
+
+            // Bottom Action Bar (Work)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { isPaused = !isPaused },
+                    modifier = Modifier.height(60.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        contentDescription = if (isPaused) "Reprendre" else "Pause"
+                    )
+                }
+                Button(
+                    onClick = { completeWorkBlock() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(60.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = if (currentIndex + 1 >= blocks.size) "TERMINER LA SÉANCE" else "SÉRIE TERMINÉE",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        } else {
+            // REST PHASE UI
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "RÉCUPÉRATION",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = formatClock(remainingSeconds),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = if (remainingSeconds <= 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { remainingSeconds = (remainingSeconds - 15).coerceAtLeast(3) }) {
+                        Text("-15s")
+                    }
+                    OutlinedButton(onClick = { remainingSeconds += 15 }) {
+                        Text("+15s")
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
+                if (nextExerciseName != null) {
+                    val nextBlk = blocks[currentIndex + 1]
+                    val nextEx = ExerciseCatalog.findById(nextBlk.step.exerciseId)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            KettlebellExerciseCanvas(
+                                animationKind = nextEx.animationKind,
+                                modifier = Modifier.size(64.dp),
+                                isPlaying = true,
+                                showPhaseBadge = false
+                            )
+                            Column {
+                                Text(
+                                    text = "À SUIVRE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = nextExerciseName,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Série ${nextBlk.setNumber}/${nextBlk.totalSets}" +
+                                        (nextBlk.sideLabel?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { isPaused = !isPaused },
+                    modifier = Modifier.height(58.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, contentDescription = null)
+                }
+                Button(
+                    onClick = { moveToNextBlock() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(58.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.SkipNext, contentDescription = null)
+                    Spacer(Modifier.size(6.dp))
+                    Text("PASSER LE REPOS", fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+
+    if (showExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitDialog = false },
+            title = { Text("Arrêter la séance ?") },
+            text = {
+                Text(
+                    if (loggedSets.isNotEmpty()) {
+                        "Tu as déjà complété ${loggedSets.size} séries. Veux-tu sauvegarder ce que tu as fait ou quitter sans enregistrer ?"
+                    } else {
+                        "Quitter le lecteur de séance ?"
+                    }
+                )
+            },
+            confirmButton = {
+                if (loggedSets.isNotEmpty()) {
+                    TextButton(onClick = {
+                        showExitDialog = false
+                        finishWorkoutNow()
+                    }) {
+                        Text("Terminer & enregistrer")
+                    }
+                } else {
+                    TextButton(onClick = {
+                        showExitDialog = false
+                        onExit()
+                    }) {
+                        Text("Quitter")
+                    }
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (loggedSets.isNotEmpty()) {
+                        TextButton(onClick = {
+                            showExitDialog = false
+                            onExit()
+                        }) {
+                            Text("Abandonner", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    TextButton(onClick = { showExitDialog = false }) {
+                        Text("Continuer")
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun LiveStepperChip(
+    label: String,
+    value: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = onMinus, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.Remove, contentDescription = "Moins", modifier = Modifier.size(18.dp))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = onPlus, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.Add, contentDescription = "Plus", modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+private fun formatClock(seconds: Int): String {
+    val safe = seconds.coerceAtLeast(0)
+    val mins = safe / 60
+    val secs = safe % 60
+    return "%02d:%02d".format(mins, secs)
+}
+
+private fun buildExecutionQueue(plan: WorkoutPlan): List<FlattenedPlayerBlock> = buildList {
+    // 1. Warmup
+    if (plan.includeWarmup) {
+        plan.warmupSteps.forEach { step ->
+            val ex = ExerciseCatalog.findById(step.exerciseId)
+            if (ex.isUnilateral) {
+                add(FlattenedPlayerBlock(step, 1, 1, "Côté Gauche", 5))
+                add(FlattenedPlayerBlock(step, 1, 1, "Côté Droit", step.restSeconds))
+            } else {
+                add(FlattenedPlayerBlock(step, 1, 1, null, step.restSeconds))
+            }
+        }
+    }
+
+    // 2. Main workout according to format
+    when (plan.format) {
+        WorkoutFormat.SETS_REPS -> {
+            plan.mainSteps.forEach { step ->
+                val ex = ExerciseCatalog.findById(step.exerciseId)
+                for (s in 1..step.sets) {
+                    if (ex.isUnilateral) {
+                        add(FlattenedPlayerBlock(step, s, step.sets, "Bras Gauche", 0))
+                        add(FlattenedPlayerBlock(step, s, step.sets, "Bras Droit", step.restSeconds))
+                    } else {
+                        add(FlattenedPlayerBlock(step, s, step.sets, null, step.restSeconds))
+                    }
+                }
+            }
+        }
+
+        WorkoutFormat.CIRCUIT_HIIT -> {
+            val rounds = plan.circuitRounds ?: plan.mainSteps.firstOrNull()?.sets ?: 3
+            for (r in 1..rounds) {
+                plan.mainSteps.forEachIndexed { idx, step ->
+                    val ex = ExerciseCatalog.findById(step.exerciseId)
+                    val isLastInRound = idx == plan.mainSteps.lastIndex
+                    val restAfter = if (isLastInRound) (step.restSeconds + 35) else step.restSeconds
+                    if (ex.isUnilateral) {
+                        val sideLabel = if (r % 2 == 1) "Bras Gauche" else "Bras Droit"
+                        add(FlattenedPlayerBlock(step, r, rounds, sideLabel, restAfter))
+                    } else {
+                        add(FlattenedPlayerBlock(step, r, rounds, null, restAfter))
+                    }
+                }
+            }
+        }
+
+        WorkoutFormat.EMOM -> {
+            val totalMinutes = plan.emomMinutes ?: (plan.mainSteps.size * 3)
+            if (plan.mainSteps.isNotEmpty()) {
+                for (m in 0 until totalMinutes) {
+                    val step = plan.mainSteps[m % plan.mainSteps.size]
+                    val ex = ExerciseCatalog.findById(step.exerciseId)
+                    val roundNum = (m / plan.mainSteps.size) + 1
+                    val totalRounds = (totalMinutes + plan.mainSteps.size - 1) / plan.mainSteps.size
+                    val side = if (ex.isUnilateral) {
+                        if (roundNum % 2 == 1) "Bras Gauche" else "Bras Droit"
+                    } else null
+                    add(FlattenedPlayerBlock(step, roundNum, totalRounds, side, 0))
+                }
+            }
+        }
+
+        WorkoutFormat.COMPLEX -> {
+            val rounds = plan.mainSteps.firstOrNull()?.sets ?: 4
+            for (r in 1..rounds) {
+                // Full flow on Left, then Right without putting KB down, then full rest
+                plan.mainSteps.forEachIndexed { idx, step ->
+                    val isLast = idx == plan.mainSteps.lastIndex
+                    val side = if (r % 2 == 1) "Enchaînement Gauche" else "Enchaînement Droit"
+                    val rest = if (isLast) step.restSeconds else 0
+                    add(FlattenedPlayerBlock(step, r, rounds, side, rest))
+                }
+            }
+        }
+    }
+
+    // 3. Cooldown
+    if (plan.includeCooldown) {
+        plan.cooldownSteps.forEach { step ->
+            val ex = ExerciseCatalog.findById(step.exerciseId)
+            if (ex.isUnilateral) {
+                add(FlattenedPlayerBlock(step, 1, 1, "Côté Gauche", 5))
+                add(FlattenedPlayerBlock(step, 1, 1, "Côté Droit", step.restSeconds))
+            } else {
+                add(FlattenedPlayerBlock(step, 1, 1, null, step.restSeconds))
+            }
+        }
+    }
+}
