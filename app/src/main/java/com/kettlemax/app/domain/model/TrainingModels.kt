@@ -301,6 +301,62 @@ data class KettlebellBenchmark(
 )
 
 @Serializable
+enum class TempoMode(
+    val label: String,
+    val shortLabel: String,
+    val eccentricSec: Int,
+    val pauseSec: Int,
+    val concentricSec: Int,
+    val scientificExplanation: String
+) {
+    NORMAL(
+        label = "Normal",
+        shortLabel = "Normal",
+        eccentricSec = 2,
+        pauseSec = 0,
+        concentricSec = 1,
+        scientificExplanation = "Rythme naturel contrôlé : descente maîtrisée (~2s) et poussée dynamique (~1s). Idéal pour les mouvements balistiques et la force standard."
+    ),
+    HYPERTROPHY_311(
+        label = "Hypertrophie 3-1-1",
+        shortLabel = "3-1-1",
+        eccentricSec = 3,
+        pauseSec = 1,
+        concentricSec = 1,
+        scientificExplanation = "3s de descente lente + 1s de pause en bas + 1s de remontée explosive. Augmente le temps sous tension mécanique et supprime l'effet rebond — idéal pour rentabiliser la base 12 kg sans ajouter de disques (Wilk et al. 2021 ; Schoenfeld 2016)."
+    ),
+    CONTROL_421(
+        label = "Contrôle 4-2-1",
+        shortLabel = "4-2-1",
+        eccentricSec = 4,
+        pauseSec = 2,
+        concentricSec = 1,
+        scientificExplanation = "4s d'excentrique ultra-contrôlé + 2s de pause isométrique au point difficile + 1s de montée. Maximise le contrôle neuromusculaire, la stabilité articulaire et le recrutement des fibres à charge modérée."
+    )
+}
+
+@Serializable
+data class TechniqueDrillPhase(
+    val stepNumber: Int,
+    val title: String,
+    val voiceCue: String,
+    val breathingCue: String,
+    val checkpoint: String,
+    val holdSeconds: Int
+)
+
+@Serializable
+data class TechniqueDrill(
+    val id: String,
+    val exerciseId: String,
+    val title: String,
+    val subtitle: String,
+    val recommendedEmptyHandFirst: Boolean,
+    val scientificNote: String,
+    val phases: List<TechniqueDrillPhase>
+)
+
+@Serializable
 enum class MuscleRecoveryState(val label: String) {
     FRESH("Frais"),
     RECOVERING("Récupération"),

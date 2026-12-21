@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -73,6 +75,7 @@ import com.kettlemax.app.domain.model.ProgramSessionTemplate
 import com.kettlemax.app.domain.model.TrainingProgram
 import com.kettlemax.app.domain.model.UserProfile
 import com.kettlemax.app.domain.model.WorkoutPlan
+import com.kettlemax.app.ui.components.ScienceInfoIcon
 import com.kettlemax.app.ui.components.SmartWeightSelector
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -92,7 +95,9 @@ fun HomeScreen(
     onOpenSavedWorkout: (WorkoutPlan) -> Unit,
     onRemoveSavedWorkout: (String) -> Unit,
     onGoToGenerator: () -> Unit,
-    onOpenBenchmarks: () -> Unit
+    onOpenBenchmarks: () -> Unit,
+    onOpenWorkshop: () -> Unit,
+    onOpenExpressGtg: () -> Unit
 ) {
     val activeProgram = remember(profile.activeProgramId) {
         ProgramCatalog.findById(profile.activeProgramId)
@@ -417,6 +422,66 @@ fun HomeScreen(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp)
                         )
+                    }
+                }
+
+                // Side-by-side Express 3 min GTG + Step-by-Step Technique Workshop
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onOpenExpressGtg,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                ScienceInfoIcon(
+                                    title = "Express 3 min (Grease the Groove)",
+                                    methodSummary = "1 à 2 séries fraîches et explosives (RPE 6, jamais à l'échec) dans la journée.",
+                                    scientificBenefit = "Accélère l'apprentissage moteur et la force neuronale par haute fréquence sans fatigue musculaire.",
+                                    iconSize = 16.dp
+                                )
+                            }
+                            Text("Express 3 min", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Micro-séance fraîche GTG",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onOpenWorkshop,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.School, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                            Text("Atelier Technique", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "TGU, Swing, Clean pas-à-pas",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

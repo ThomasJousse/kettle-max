@@ -64,6 +64,7 @@ import com.kettlemax.app.domain.model.WorkoutExerciseStep
 import com.kettlemax.app.domain.model.WorkoutPlan
 import com.kettlemax.app.ui.components.DecathlonPlateRecipeCard
 import com.kettlemax.app.ui.components.KettlebellExerciseCanvas
+import com.kettlemax.app.ui.components.ScienceInfoIcon
 import com.kettlemax.app.ui.components.SmartWeightSelector
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -199,11 +200,22 @@ fun WorkoutPreviewScreen(
             // Daily Readiness Check-In (Autoregulation)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "État du jour (autorégulation intelligente) :",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "État du jour (autorégulation) :",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ScienceInfoIcon(
+                            title = "Autorégulation (État du jour)",
+                            methodSummary = "Ajuste automatiquement le volume (-25 % si fatigué) ou remplace les mouvements sollicitant des articulations sensibles avant le début de la séance.",
+                            scientificBenefit = "L'autorégulation quotidienne (RPE / état articulaire) permet de maintenir la régularité sur le long terme sans accumuler de fatigue excessive ni blessure (Helms et al., 2018 ; McGill, 2012).",
+                            iconSize = 16.dp
+                        )
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)

@@ -67,11 +67,13 @@ import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.model.ExercisePhase
 import com.kettlemax.app.domain.model.PlateInventory
+import com.kettlemax.app.domain.model.TempoMode
 import com.kettlemax.app.domain.model.WeightTier
 import com.kettlemax.app.domain.model.WorkoutExerciseStep
 import com.kettlemax.app.domain.model.WorkoutFormat
 import com.kettlemax.app.domain.model.WorkoutPlan
 import com.kettlemax.app.ui.components.KettlebellExerciseCanvas
+import com.kettlemax.app.ui.components.ScienceInfoIcon
 import kotlinx.coroutines.delay
 
 private data class FlattenedPlayerBlock(
@@ -116,7 +118,8 @@ fun WorkoutPlayerScreen(
 
     var voiceEnabled by remember { mutableStateOf(initialVoiceEnabled) }
     var beepsEnabled by remember { mutableStateOf(initialBeepsEnabled) }
-    var cadenceVoiceEnabled by remember { mutableStateOf(false) }
+    var selectedTempo by remember { mutableStateOf(TempoMode.NORMAL) }
+    var liveTempoCue by remember { mutableStateOf<String?>(null) }
 
     val audioCoach = remember {
         WorkoutAudioCoach(
@@ -268,17 +271,43 @@ fun WorkoutPlayerScreen(
         }
     }
 
-    // Optional hands-free vocal rep cadence in Shokz for non-timed main sets (every 3s)
-    LaunchedEffect(currentIndex, playerState, isPaused, cadenceVoiceEnabled) {
-        if (!cadenceVoiceEnabled || isPaused || playerState != PlayerState.WORK) return@LaunchedEffect
+    // Synchronized Scientific Tempo & Hardstyle Breathing Coach in Shokz (3-1-1 / 4-2-1)
+    LaunchedEffect(currentIndex, playerState, isPaused, selectedTempo) {
+        liveTempoCue = null
+        if (selectedTempo == TempoMode.NORMAL || isPaused || playerState != PlayerState.WORK) return@LaunchedEffect
         val blk = blocks.getOrNull(currentIndex) ?: return@LaunchedEffect
-        if (blk.step.isTimed || blk.step.phase != ExercisePhase.MAIN) return@LaunchedEffect
-        delay(2500L)
+        if (blk.step.isTimed || blk.step.isPlateChangeStep || blk.step.phase != ExercisePhase.MAIN) return@LaunchedEffect
+
+        delay(1800L)
         for (rep in 1..liveReps) {
-            if (isPaused || !cadenceVoiceEnabled) break
-            audioCoach.speak("$rep", flush = false)
-            delay(2800L)
+            if (isPaused || selectedTempo == TempoMode.NORMAL) break
+
+            // Eccentric lowering phase (Inhale)
+            liveTempoCue = "Rep $rep/$liveReps · INSPIRE — Descends (${selectedTempo.eccentricSec}s)"
+            audioCoach.speak("Rep $rep. Descends.", flush = true)
+            for (sec in selectedTempo.eccentricSec downTo 1) {
+                if (isPaused || selectedTempo == TempoMode.NORMAL) break
+                liveTempoCue = "Rep $rep/$liveReps · INSPIRE — Descends ($sec)"
+                if (sec < selectedTempo.eccentricSec) audioCoach.playCountdownTick()
+                delay(1000L)
+            }
+
+            // Isometric pause phase (Bracing)
+            if (selectedTempo.pauseSec > 0 && !isPaused && selectedTempo != TempoMode.NORMAL) {
+                liveTempoCue = "Rep $rep/$liveReps · GAINE — Pause (${selectedTempo.pauseSec}s)"
+                audioCoach.speak("Pause.", flush = true)
+                delay(selectedTempo.pauseSec * 1000L)
+            }
+
+            // Concentric explosive push phase (Exhale)
+            if (!isPaused && selectedTempo != TempoMode.NORMAL) {
+                liveTempoCue = "Rep $rep/$liveReps · EXPIRE — Pousse !"
+                audioCoach.playStartBell()
+                audioCoach.speak("Pousse !", flush = true)
+                delay(selectedTempo.concentricSec * 1000L + 600L)
+            }
         }
+        liveTempoCue = null
     }
 
     // Initial voice announcement
@@ -430,32 +459,45 @@ fun WorkoutPlayerScreen(
                         )
                     }
                 }
-                if (playerState == PlayerState.WORK && currentBlock.step.phase == ExercisePhase.MAIN && !currentBlock.step.isTimed) {
-                    Surface(
-                        onClick = {
-                            cadenceVoiceEnabled = !cadenceVoiceEnabled
-                            audioCoach.speak(if (cadenceVoiceEnabled) "Cadence vocale activée" else "Cadence vocale coupée")
-                        },
-                        color = if (cadenceVoiceEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(10.dp)
+                if (playerState == PlayerState.WORK && currentBlock.step.phase == ExercisePhase.MAIN && !currentBlock.step.isTimed && !isPlateChangeBlock) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            onClick = {
+                                val modes = TempoMode.entries
+                                val next = modes[(selectedTempo.ordinal + 1) % modes.size]
+                                selectedTempo = next
+                                audioCoach.speak("Tempo ${next.label}")
+                            },
+                            color = if (selectedTempo != TempoMode.NORMAL) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Speed,
-                                contentDescription = null,
-                                tint = if (cadenceVoiceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (cadenceVoiceEnabled) "Tempo ON" else "Tempo vocal",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (cadenceVoiceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Speed,
+                                    contentDescription = null,
+                                    tint = if (selectedTempo != TempoMode.NORMAL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Tempo ${selectedTempo.shortLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selectedTempo != TempoMode.NORMAL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                        ScienceInfoIcon(
+                            title = "Tempo Scientifique (${selectedTempo.label})",
+                            methodSummary = "Appuie sur « Tempo » pour basculer entre Normal, 3-1-1 (3s descente, 1s pause, 1s montée) et 4-2-1 (4s descente, 2s pause, 1s montée), dictés à la voix dans ton Shokz.",
+                            scientificBenefit = selectedTempo.scientificExplanation,
+                            iconSize = 16.dp
+                        )
                     }
                 }
             }
@@ -663,19 +705,48 @@ fun WorkoutPlayerScreen(
                     }
                 }
 
-                // Key coaching cue
+                // Live Tempo & Hardstyle Breathing Pill (when 3-1-1 or 4-2-1 active)
+                if (liveTempoCue != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = liveTempoCue.orEmpty(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                // Key coaching & hardstyle breathing cue with long-press info
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "💡 ${currentExercise.executionSteps.firstOrNull().orEmpty()} · ${currentExercise.breathingCue}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(12.dp),
-                        maxLines = 2
-                    )
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "💡 ${currentExercise.executionSteps.firstOrNull().orEmpty()} · ${currentExercise.breathingCue}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2
+                        )
+                        ScienceInfoIcon(
+                            title = "Respiration Hardstyle & Bracing",
+                            methodSummary = currentExercise.breathingCue,
+                            scientificBenefit = "La pression intra-abdominale (bracing + expiration puissante sur l'effort) rigidifie la colonne vertébrale à 360° et augmente la production de force des hanches et épaules (McGill, 2012).",
+                            iconSize = 16.dp
+                        )
+                    }
                 }
             }
 

@@ -26,9 +26,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kettlemax.app.data.catalog.ExerciseCatalog
+import com.kettlemax.app.data.catalog.TechniqueDrillCatalog
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.Exercise
 import com.kettlemax.app.domain.model.MovementPattern
@@ -235,9 +240,12 @@ private fun ExerciseLibraryCard(
 @Composable
 fun ExerciseDetailScreen(
     exerciseId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenMirror: (String) -> Unit = {},
+    onOpenDrill: (String) -> Unit = {}
 ) {
     val exercise = remember(exerciseId) { ExerciseCatalog.findById(exerciseId) }
+    val matchingDrill = remember(exerciseId) { TechniqueDrillCatalog.findForExercise(exerciseId) }
     val context = LocalContext.current
     var isPlaying by remember { mutableStateOf(true) }
 
@@ -270,16 +278,47 @@ fun ExerciseDetailScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Animated 2D Biomechanical Canvas
+            // Animated 2D Biomechanical Canvas + Camera Posture Mirror & Guided Drill Actions
             item {
-                KettlebellExerciseCanvas(
-                    animationKind = exercise.animationKind,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(230.dp),
-                    isPlaying = isPlaying,
-                    showPhaseBadge = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KettlebellExerciseCanvas(
+                        animationKind = exercise.animationKind,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(230.dp),
+                        isPlaying = isPlaying,
+                        showPhaseBadge = true
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onOpenMirror(exercise.id) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Miroir Caméra 10s", fontWeight = FontWeight.Bold)
+                        }
+                        if (matchingDrill != null) {
+                            OutlinedButton(
+                                onClick = { onOpenDrill(matchingDrill.id) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.School, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text("Atelier pas-à-pas")
+                            }
+                        }
+                    }
+                }
             }
 
             // Tags & Weight Range

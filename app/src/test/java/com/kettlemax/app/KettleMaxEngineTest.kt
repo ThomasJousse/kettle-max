@@ -5,6 +5,7 @@ import com.kettlemax.app.data.backup.KettleMaxBackup
 import com.kettlemax.app.data.catalog.BenchmarkCatalog
 import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.data.catalog.ProgramCatalog
+import com.kettlemax.app.data.catalog.TechniqueDrillCatalog
 import com.kettlemax.app.data.local.PersonalRecordEntity
 import com.kettlemax.app.data.local.ProgramCompletionEntity
 import com.kettlemax.app.data.local.SavedWorkoutEntity
@@ -24,6 +25,7 @@ import com.kettlemax.app.domain.model.FitnessLevel
 import com.kettlemax.app.domain.model.MuscleRecoveryState
 import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.RpeFeedback
+import com.kettlemax.app.domain.model.TempoMode
 import com.kettlemax.app.domain.model.UserProfile
 import com.kettlemax.app.domain.model.WorkoutDuration
 import com.kettlemax.app.domain.model.WorkoutFormat
@@ -304,5 +306,22 @@ class KettleMaxEngineTest {
             preferMicroJump = true
         )
         assertEquals(13.0, micro.suggestedNextWeightKg, 0.01)
+    }
+
+    @Test
+    fun techniqueDrillsAndTempoModes_areScientificallyPopulatedAndValid() {
+        assertEquals(4, TechniqueDrillCatalog.drills.size)
+        TechniqueDrillCatalog.drills.forEach { drill ->
+            assertNotNull("Unknown drill exercise ${drill.exerciseId}", ExerciseCatalog.byId[drill.exerciseId])
+            assertTrue("Drill ${drill.id} must have phases", drill.phases.size >= 4)
+            assertTrue(drill.scientificNote.isNotBlank())
+        }
+        assertEquals(12, TechniqueDrillCatalog.findById("drill_tgu").phases.size)
+
+        assertEquals(3, TempoMode.entries.size)
+        TempoMode.entries.forEach { mode ->
+            assertTrue(mode.scientificExplanation.isNotBlank())
+            assertTrue(mode.eccentricSec >= 2)
+        }
     }
 }

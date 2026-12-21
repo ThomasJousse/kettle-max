@@ -320,6 +320,51 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
         setPreviewBasePlan(plan)
     }
 
+    fun openExpressPlan(plan: WorkoutPlan) {
+        setPreviewBasePlan(plan)
+    }
+
+    fun logQuickGtgSet(exerciseId: String, weightKg: Double, reps: Int) {
+        val ex = ExerciseCatalog.findById(exerciseId)
+        val prof = userProfile.value ?: UserProfile()
+        val tonnage = (reps * weightKg).toInt()
+        val plan = WorkoutPlan(
+            id = "gtg_quick_${System.currentTimeMillis()}",
+            title = "Express GTG · ${ex.name}",
+            subtitle = "Micro-série fraîche · ${AdjustableKettlebellEngine.formatKg(weightKg)}",
+            level = prof.level,
+            weightKg = weightKg,
+            zones = ex.zones,
+            durationMinutes = 2,
+            format = WorkoutFormat.SETS_REPS,
+            includeWarmup = false,
+            includeCooldown = false,
+            scientificRationale = "Grease the Groove (RPE 6)",
+            scientificCitations = listOf(ex.scientificRef.citation),
+            warmupSteps = emptyList(),
+            mainSteps = emptyList(),
+            cooldownSteps = emptyList()
+        )
+        viewModelScope.launch {
+            repository.logCompletedSession(
+                plan = plan,
+                durationSeconds = 90,
+                totalReps = reps,
+                totalTonnageKg = tonnage,
+                feedback = RpeFeedback.EASY,
+                exerciseLogs = listOf(
+                    ExercisePerformanceLog(
+                        exerciseId = ex.id,
+                        weightKg = weightKg,
+                        bestSetReps = reps,
+                        totalVolumeKg = tonnage
+                    )
+                )
+            )
+            _statusMessage.value = "Série fraîche enregistrée (+$tonnage kg au tonnage) !"
+        }
+    }
+
     fun updatePreviewWeight(newWeightKg: Double) {
         val base = previewBasePlan ?: _previewPlan.value ?: return
         val prof = userProfile.value ?: UserProfile()

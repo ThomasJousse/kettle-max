@@ -37,9 +37,11 @@ import androidx.navigation.navArgument
 import com.kettlemax.app.ui.benchmarks.BenchmarksScreen
 import com.kettlemax.app.ui.exercises.ExerciseDetailScreen
 import com.kettlemax.app.ui.exercises.ExercisesLibraryScreen
+import com.kettlemax.app.ui.express.ExpressGtgScreen
 import com.kettlemax.app.ui.generator.GeneratorScreen
 import com.kettlemax.app.ui.home.HomeScreen
 import com.kettlemax.app.ui.home.ProgramDetailScreen
+import com.kettlemax.app.ui.mirror.PostureMirrorScreen
 import com.kettlemax.app.ui.onboarding.OnboardingScreen
 import com.kettlemax.app.ui.player.WorkoutPlayerScreen
 import com.kettlemax.app.ui.preview.WorkoutPreviewScreen
@@ -47,6 +49,7 @@ import com.kettlemax.app.ui.progress.ProgressScreen
 import com.kettlemax.app.ui.settings.SettingsScreen
 import com.kettlemax.app.ui.summary.WorkoutSummaryScreen
 import com.kettlemax.app.ui.theme.KettleMaxTheme
+import com.kettlemax.app.ui.workshop.TechniqueWorkshopScreen
 
 private object Routes {
     const val HOME = "home"
@@ -55,6 +58,10 @@ private object Routes {
     const val PROGRESS = "progress"
     const val SETTINGS = "settings"
     const val BENCHMARKS = "benchmarks"
+    const val EXPRESS_GTG = "express_gtg"
+    const val WORKSHOP_HUB = "workshop"
+    const val WORKSHOP_DRILL = "workshop/{drillId}"
+    const val POSTURE_MIRROR = "mirror/{exerciseId}"
     const val PROGRAM_DETAIL = "program/{programId}"
     const val EXERCISE_DETAIL = "exercise/{exerciseId}"
     const val WORKOUT_PREVIEW = "workout_preview"
@@ -188,7 +195,9 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                                 restoreState = true
                             }
                         },
-                        onOpenBenchmarks = { navController.navigate(Routes.BENCHMARKS) }
+                        onOpenBenchmarks = { navController.navigate(Routes.BENCHMARKS) },
+                        onOpenWorkshop = { navController.navigate(Routes.WORKSHOP_HUB) },
+                        onOpenExpressGtg = { navController.navigate(Routes.EXPRESS_GTG) }
                     )
                 }
 
@@ -281,6 +290,55 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     )
                 }
 
+                composable(Routes.EXPRESS_GTG) {
+                    ExpressGtgScreen(
+                        profile = currentProfile,
+                        onBack = { navController.popBackStack() },
+                        onLaunchGuidedExpress = { expressPlan ->
+                            vm.openExpressPlan(expressPlan)
+                            navController.navigate(Routes.WORKOUT_PLAYER)
+                        },
+                        onQuickLogSingleSet = { exId, weightKg, reps ->
+                            vm.logQuickGtgSet(exId, weightKg, reps)
+                            navController.popBackStack()
+                        }
+                    )
+                }
+
+                composable(Routes.WORKSHOP_HUB) {
+                    TechniqueWorkshopScreen(
+                        initialDrillId = null,
+                        shokzAudioMode = currentProfile.shokzAudioMode,
+                        onBack = { navController.popBackStack() },
+                        onOpenMirror = { exId -> navController.navigate("mirror/$exId") }
+                    )
+                }
+
+                composable(
+                    route = Routes.WORKSHOP_DRILL,
+                    arguments = listOf(navArgument("drillId") { type = NavType.StringType })
+                ) { entry ->
+                    val drillId = entry.arguments?.getString("drillId")
+                    TechniqueWorkshopScreen(
+                        initialDrillId = drillId,
+                        shokzAudioMode = currentProfile.shokzAudioMode,
+                        onBack = { navController.popBackStack() },
+                        onOpenMirror = { exId -> navController.navigate("mirror/$exId") }
+                    )
+                }
+
+                composable(
+                    route = Routes.POSTURE_MIRROR,
+                    arguments = listOf(navArgument("exerciseId") { type = NavType.StringType })
+                ) { entry ->
+                    val exerciseId = entry.arguments?.getString("exerciseId") ?: "kb_swing_two_hand"
+                    PostureMirrorScreen(
+                        exerciseId = exerciseId,
+                        shokzAudioMode = currentProfile.shokzAudioMode,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
                 composable(
                     route = Routes.EXERCISE_DETAIL,
                     arguments = listOf(navArgument("exerciseId") { type = NavType.StringType })
@@ -288,7 +346,9 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     val exerciseId = entry.arguments?.getString("exerciseId") ?: "kb_swing_two_hand"
                     ExerciseDetailScreen(
                         exerciseId = exerciseId,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.popBackStack() },
+                        onOpenMirror = { exId -> navController.navigate("mirror/$exId") },
+                        onOpenDrill = { drillId -> navController.navigate("workshop/$drillId") }
                     )
                 }
 
