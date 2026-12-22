@@ -204,8 +204,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                 composable(Routes.GENERATOR) {
                     GeneratorScreen(
                         profile = currentProfile,
-                        onGenerate = { weight, level, zones, duration, format, warmup, cooldown, seed, twoBlock ->
-                            vm.openGeneratedWorkout(weight, level, zones, duration, format, warmup, cooldown, seed, twoBlock)
+                        onGenerate = { weight, level, maxDiff, zones, duration, format, warmup, cooldown, seed, twoBlock ->
+                            vm.openGeneratedWorkout(weight, level, zones, duration, format, warmup, cooldown, seed, twoBlock, maxDiff)
                             navController.navigate(Routes.WORKOUT_PREVIEW)
                         }
                     )
@@ -213,7 +213,11 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
 
                 composable(Routes.EXERCISES) {
                     ExercisesLibraryScreen(
-                        onOpenExercise = { exId -> navController.navigate("exercise/$exId") }
+                        onOpenExercise = { exId -> navController.navigate("exercise/$exId") },
+                        onStartDifficultyWorkout = { diff ->
+                            vm.openWorkoutForDifficulty(diff)
+                            navController.navigate(Routes.WORKOUT_PREVIEW)
+                        }
                     )
                 }
 

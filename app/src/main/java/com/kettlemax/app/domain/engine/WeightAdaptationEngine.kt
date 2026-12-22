@@ -4,6 +4,7 @@ import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.domain.model.Exercise
 import com.kettlemax.app.domain.model.ExercisePhase
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.MovementDifficulty
 import com.kettlemax.app.domain.model.MovementPattern
 import com.kettlemax.app.domain.model.WorkoutExerciseStep
 import com.kettlemax.app.domain.model.WorkoutFormat
@@ -55,7 +56,8 @@ object WeightAdaptationEngine {
         format: WorkoutFormat,
         baseSets: Int,
         allowVariantSwap: Boolean = true,
-        adjustableBase12Floor: Boolean = false
+        adjustableBase12Floor: Boolean = false,
+        maxDifficulty: MovementDifficulty = MovementDifficulty.EXPERT
     ): WorkoutExerciseStep {
         if (exercise.phase != ExercisePhase.MAIN) {
             return WorkoutExerciseStep(
@@ -106,13 +108,13 @@ object WeightAdaptationEngine {
         if (note == null && allowVariantSwap) {
             if (relativeLoad == RelativeLoad.HEAVY && exercise.heavyFallbackId != null && weightKg > exercise.recommendedWeightMaxKg - 4) {
                 val fallback = ExerciseCatalog.byId[exercise.heavyFallbackId]
-                if (fallback != null) {
+                if (fallback != null && fallback.difficulty.tier <= maxDifficulty.tier) {
                     selected = fallback
                     note = "Variante adaptée à $weightLabel (sécurité articulaire vs ${exercise.name})"
                 }
             } else if (relativeLoad == RelativeLoad.LIGHT && exercise.lightProgressionId != null && level != FitnessLevel.BEGINNER) {
                 val progression = ExerciseCatalog.byId[exercise.lightProgressionId]
-                if (progression != null && progression.minLevel.ordinal <= level.ordinal) {
+                if (progression != null && progression.minLevel.ordinal <= level.ordinal && progression.difficulty.tier <= maxDifficulty.tier) {
                     selected = progression
                     note = "Variante plus exigeante choisie pour maximiser le stimulus à $weightLabel"
                 }

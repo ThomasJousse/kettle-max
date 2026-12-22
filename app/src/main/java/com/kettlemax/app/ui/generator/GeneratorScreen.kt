@@ -43,13 +43,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.domain.engine.AdjustableKettlebellEngine
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.MovementDifficulty
 import com.kettlemax.app.domain.model.UserProfile
 import com.kettlemax.app.domain.model.WorkoutDuration
 import com.kettlemax.app.domain.model.WorkoutFormat
+import com.kettlemax.app.ui.components.ScienceInfoIcon
 import com.kettlemax.app.ui.components.SmartWeightSelector
+import com.kettlemax.app.ui.components.accentColor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -58,6 +62,7 @@ fun GeneratorScreen(
     onGenerate: (
         weightKg: Double,
         level: FitnessLevel,
+        maxDifficulty: MovementDifficulty,
         zones: Set<BodyZone>,
         duration: WorkoutDuration,
         format: WorkoutFormat,
@@ -69,6 +74,9 @@ fun GeneratorScreen(
 ) {
     var selectedWeight by remember(profile.defaultWeightKg) { mutableStateOf(profile.defaultWeightKg) }
     var selectedLevel by remember(profile.level) { mutableStateOf(profile.level) }
+    var selectedDifficulty by remember(profile.level) {
+        mutableStateOf(MovementDifficulty.recommendedForLevel(profile.level))
+    }
     var selectedZones by remember { mutableStateOf(setOf(BodyZone.FULL_BODY)) }
     var selectedDuration by remember(profile.preferredDurationMin) {
         mutableStateOf(WorkoutDuration.fromMinutes(profile.preferredDurationMin))
@@ -78,6 +86,16 @@ fun GeneratorScreen(
     var includeCooldown by remember { mutableStateOf(true) }
     var twoBlockMode by remember(profile.twoBlockModeEnabled) { mutableStateOf(profile.twoBlockModeEnabled) }
     var seed by remember { mutableIntStateOf(0) }
+
+    val eligibleCount = remember(selectedDifficulty, selectedZones) {
+        val byDiff = ExerciseCatalog.eligibleMainExercises(selectedDifficulty)
+        if (BodyZone.FULL_BODY in selectedZones) {
+            byDiff.size
+        } else {
+            val matching = byDiff.count { ex -> ex.zones.any { it in selectedZones } }
+            if (matching > 0) matching else byDiff.size
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -115,9 +133,12 @@ fun GeneratorScreen(
             }
         }
 
-        // 2. Level
+        // 2. Level (Volume & Intensity)
         item {
-            SectionBlock(title = "Niveau") {
+            SectionBlock(
+                title = "Niveau (volume & intensité)",
+                subtitle = "Calibre le nombre de répétitions, les repos et la tolérance de charge"
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -128,7 +149,10 @@ fun GeneratorScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { selectedLevel = lvl },
+                                .clickable {
+                                    selectedLevel = lvl
+                                    selectedDifficulty = MovementDifficulty.recommendedForLevel(lvl)
+                                },
                             color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(
                                 if (active) 2.dp else 1.dp,
@@ -145,6 +169,100 @@ fun GeneratorScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // 3. Movement Technical Difficulty Selector (Tier 1 -> Tier 4)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Complexité des mouvements",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    ScienceInfoIcon(
+                        title = "Complexité technique (Niv. 1 à 4)",
+                        methodSummary = "Déconnecte l'intensité de la difficulté technique : tu peux faire une séance intense avec uniquement des mouvements simples (Niv. 1), ou débloquer progressivement les balistiques (Niv. 2–4).",
+                        scientificBenefit = "La progression technique par paliers (stabilité bilatérale → unilatéral contrôlé → balistique 2 mains → balistique 1 bras) protège la colonne et améliore l'apprentissage moteur (McGill, 2012 ; NSCA).",
+                        iconSize = 17.dp
+                    )
+                }
+                Text(
+                    text = "Choisis le plafond de difficulté technique des exercices inclus :",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val rows = MovementDifficulty.entries.chunked(2)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pair.forEach { diff ->
+                                val active = selectedDifficulty == diff
+                                val accent = diff.accentColor()
+                                val cumCount = ExerciseCatalog.eligibleMainExercises(diff).size
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { selectedDifficulty = diff },
+                                    color = if (active) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(
+                                        if (active) 2.dp else 1.dp,
+                                        if (active) accent else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = diff.stars,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = accent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = diff.shortLabel,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = when (diff) {
+                                                MovementDifficulty.VERY_EASY -> "$cumCount exos · 0 balistique"
+                                                MovementDifficulty.ACCESSIBLE -> "$cumCount exos · + Swing 2M"
+                                                MovementDifficulty.TECHNICAL -> "$cumCount exos · + Clean/Rack"
+                                                MovementDifficulty.EXPERT -> "$cumCount exos · + Snatch/TGU"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    color = selectedDifficulty.accentColor().copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${selectedDifficulty.cumulativeLabel} · $eligibleCount exercices éligibles — ${selectedDifficulty.description}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
             }
         }
@@ -331,6 +449,7 @@ fun GeneratorScreen(
                         onGenerate(
                             selectedWeight,
                             selectedLevel,
+                            selectedDifficulty,
                             selectedZones,
                             selectedDuration,
                             selectedFormat,
@@ -360,6 +479,7 @@ fun GeneratorScreen(
                         onGenerate(
                             selectedWeight,
                             selectedLevel,
+                            selectedDifficulty,
                             selectedZones,
                             selectedDuration,
                             selectedFormat,

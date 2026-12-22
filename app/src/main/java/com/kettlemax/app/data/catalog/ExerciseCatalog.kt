@@ -5,6 +5,7 @@ import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.Exercise
 import com.kettlemax.app.domain.model.ExercisePhase
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.MovementDifficulty
 import com.kettlemax.app.domain.model.MovementPattern
 import com.kettlemax.app.domain.model.ScientificReference
 
@@ -52,6 +53,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_rdl", "kb_swing_two_hand", "kb_single_leg_rdl"),
             lightProgressionId = "kb_single_leg_rdl",
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.DEADLIFT
         ),
         Exercise(
@@ -91,6 +93,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_deadlift", "kb_single_leg_rdl", "kb_swing_two_hand"),
             lightProgressionId = "kb_single_leg_rdl",
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.RDL
         ),
         Exercise(
@@ -130,6 +133,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_rdl", "kb_deadlift", "kb_bulgarian_split_squat"),
             heavyFallbackId = "kb_rdl",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.SINGLE_LEG_RDL
         ),
         Exercise(
@@ -172,6 +176,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_swing_one_arm", "kb_deadlift", "kb_high_pull"),
             lightProgressionId = "kb_swing_one_arm",
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.SWING_TWO_HAND
         ),
         Exercise(
@@ -212,6 +217,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_swing_two_hand", "kb_clean", "kb_high_pull"),
             heavyFallbackId = "kb_swing_two_hand",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.SWING_ONE_ARM
         ),
         Exercise(
@@ -251,6 +257,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_high_pull", "kb_swing_one_arm", "kb_swing_two_hand"),
             heavyFallbackId = "kb_swing_two_hand",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.CLEAN
         ),
         Exercise(
@@ -291,6 +298,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_high_pull", "kb_swing_one_arm", "kb_clean"),
             heavyFallbackId = "kb_high_pull",
+            difficulty = MovementDifficulty.EXPERT,
             animationKind = AnimationKind.SNATCH
         ),
 
@@ -333,6 +341,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_rack_squat", "kb_reverse_lunge", "kb_bulgarian_split_squat"),
             lightProgressionId = "kb_bulgarian_split_squat",
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.GOBLET_SQUAT
         ),
         Exercise(
@@ -372,6 +381,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_goblet_squat", "kb_bulgarian_split_squat", "kb_reverse_lunge"),
             heavyFallbackId = "kb_goblet_squat",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.RACK_SQUAT
         ),
         Exercise(
@@ -409,6 +419,7 @@ object ExerciseCatalog {
                 evidenceTag = "EMG Fessier & Genou"
             ),
             alternativeIds = listOf("kb_goblet_squat", "kb_bulgarian_split_squat", "kb_cossack_squat"),
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.REVERSE_LUNGE
         ),
         Exercise(
@@ -448,6 +459,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_reverse_lunge", "kb_rack_squat", "kb_goblet_squat"),
             heavyFallbackId = "kb_reverse_lunge",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.BULGARIAN_SPLIT_SQUAT
         ),
         Exercise(
@@ -486,6 +498,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_reverse_lunge", "kb_goblet_squat", "kb_bulgarian_split_squat"),
             heavyFallbackId = "kb_goblet_squat",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.COSSACK_SQUAT
         ),
 
@@ -529,6 +542,7 @@ object ExerciseCatalog {
             alternativeIds = listOf("kb_push_press", "kb_floor_press", "kb_bottoms_up_press"),
             heavyFallbackId = "kb_push_press",
             lightProgressionId = "kb_bottoms_up_press",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.OVERHEAD_PRESS
         ),
         Exercise(
@@ -567,6 +581,7 @@ object ExerciseCatalog {
                 evidenceTag = "Surcharge Excentrique"
             ),
             alternativeIds = listOf("kb_overhead_press", "kb_floor_press", "kb_halo"),
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.PUSH_PRESS
         ),
         Exercise(
@@ -606,6 +621,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_overhead_press", "kb_halo", "kb_floor_press"),
             heavyFallbackId = "kb_overhead_press",
+            difficulty = MovementDifficulty.EXPERT,
             animationKind = AnimationKind.BOTTOMS_UP_PRESS
         ),
         Exercise(
@@ -644,6 +660,7 @@ object ExerciseCatalog {
                 evidenceTag = "Pecs & Triceps Safe"
             ),
             alternativeIds = listOf("kb_overhead_press", "kb_push_press", "kb_halo"),
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.FLOOR_PRESS
         ),
         Exercise(
@@ -683,6 +700,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_bottoms_up_press", "kb_overhead_press", "kb_floor_press"),
             heavyFallbackId = "kb_floor_press",
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.HALO
         ),
 
@@ -723,6 +741,7 @@ object ExerciseCatalog {
                 evidenceTag = "EMG Dos & Scapula"
             ),
             alternativeIds = listOf("kb_gorilla_row", "kb_high_pull"),
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.SINGLE_ARM_ROW
         ),
         Exercise(
@@ -761,6 +780,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_single_arm_row", "kb_high_pull"),
             heavyFallbackId = "kb_single_arm_row",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.GORILLA_ROW
         ),
         Exercise(
@@ -800,6 +820,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_clean", "kb_swing_one_arm", "kb_single_arm_row"),
             heavyFallbackId = "kb_single_arm_row",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.HIGH_PULL
         ),
 
@@ -841,6 +862,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_turkish_get_up", "kb_plank_pull_through", "kb_dead_bug"),
             lightProgressionId = "kb_turkish_get_up",
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.HALF_TGU
         ),
         Exercise(
@@ -880,6 +902,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_half_tgu", "kb_suitcase_carry", "kb_rack_carry"),
             heavyFallbackId = "kb_half_tgu",
+            difficulty = MovementDifficulty.EXPERT,
             animationKind = AnimationKind.TURKISH_GET_UP
         ),
         Exercise(
@@ -918,6 +941,7 @@ object ExerciseCatalog {
                 evidenceTag = "Protection Lombaire"
             ),
             alternativeIds = listOf("kb_rack_carry", "kb_plank_pull_through", "kb_dead_bug"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.SUITCASE_CARRY
         ),
         Exercise(
@@ -956,6 +980,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_suitcase_carry", "kb_plank_pull_through", "kb_half_tgu"),
             heavyFallbackId = "kb_suitcase_carry",
+            difficulty = MovementDifficulty.TECHNICAL,
             animationKind = AnimationKind.RACK_CARRY
         ),
         Exercise(
@@ -994,6 +1019,7 @@ object ExerciseCatalog {
                 evidenceTag = "Anti-Rotation Core"
             ),
             alternativeIds = listOf("kb_dead_bug", "kb_suitcase_carry", "kb_half_tgu"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.PLANK_PULL_THROUGH
         ),
         Exercise(
@@ -1032,6 +1058,7 @@ object ExerciseCatalog {
                 evidenceTag = "Anti-Extension Safe"
             ),
             alternativeIds = listOf("kb_plank_pull_through", "kb_suitcase_carry", "kb_half_tgu", "kb_slingshot"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.DEAD_BUG
         ),
 
@@ -1072,6 +1099,7 @@ object ExerciseCatalog {
                 evidenceTag = "Pic EMG Fessiers"
             ),
             alternativeIds = listOf("kb_rdl", "kb_deadlift", "kb_b_stance_rdl"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.GLUTE_BRIDGE
         ),
         Exercise(
@@ -1109,6 +1137,7 @@ object ExerciseCatalog {
                 evidenceTag = "Surcharge Unilatérale"
             ),
             alternativeIds = listOf("kb_rdl", "kb_single_leg_rdl", "kb_glute_bridge"),
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.B_STANCE_RDL
         ),
         Exercise(
@@ -1146,6 +1175,7 @@ object ExerciseCatalog {
                 evidenceTag = "Hinge + Core Latéral"
             ),
             alternativeIds = listOf("kb_deadlift", "kb_suitcase_carry", "kb_b_stance_rdl"),
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.SUITCASE_DEADLIFT
         ),
         Exercise(
@@ -1183,6 +1213,7 @@ object ExerciseCatalog {
                 evidenceTag = "Adducteurs & Fessiers"
             ),
             alternativeIds = listOf("kb_goblet_squat", "kb_split_squat", "kb_lateral_lunge"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.SUMO_SQUAT
         ),
         Exercise(
@@ -1219,6 +1250,7 @@ object ExerciseCatalog {
                 evidenceTag = "Unilatéral Accessible"
             ),
             alternativeIds = listOf("kb_reverse_lunge", "kb_bulgarian_split_squat", "kb_sumo_squat"),
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.SPLIT_SQUAT
         ),
         Exercise(
@@ -1255,6 +1287,7 @@ object ExerciseCatalog {
                 evidenceTag = "Plan Frontal & Hanches"
             ),
             alternativeIds = listOf("kb_cossack_squat", "kb_sumo_squat", "kb_split_squat"),
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.LATERAL_LUNGE
         ),
         Exercise(
@@ -1293,6 +1326,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_overhead_press", "kb_floor_press", "kb_push_press"),
             heavyFallbackId = "kb_push_press",
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.HALF_KNEELING_PRESS
         ),
         Exercise(
@@ -1330,6 +1364,7 @@ object ExerciseCatalog {
                 evidenceTag = "Pecs & Triceps 12 kg"
             ),
             alternativeIds = listOf("kb_floor_press", "kb_halo", "kb_overhead_press"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.CRUSH_GRIP_PRESS
         ),
         Exercise(
@@ -1366,6 +1401,7 @@ object ExerciseCatalog {
                 evidenceTag = "Dos & Posture"
             ),
             alternativeIds = listOf("kb_single_arm_row", "kb_pullover", "kb_gorilla_row"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.TWO_HAND_ROW
         ),
         Exercise(
@@ -1403,6 +1439,7 @@ object ExerciseCatalog {
                 evidenceTag = "Dorsaux + Anti-Extension"
             ),
             alternativeIds = listOf("kb_two_hand_row", "kb_single_arm_row", "kb_dead_bug"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.PULLOVER
         ),
         Exercise(
@@ -1438,6 +1475,7 @@ object ExerciseCatalog {
                 evidenceTag = "Anti-Rotation 360°"
             ),
             alternativeIds = listOf("kb_suitcase_carry", "kb_plank_pull_through", "kb_kneeling_chop"),
+            difficulty = MovementDifficulty.VERY_EASY,
             animationKind = AnimationKind.SLINGSHOT
         ),
         Exercise(
@@ -1473,6 +1511,7 @@ object ExerciseCatalog {
                 evidenceTag = "Obliques & Stabilité"
             ),
             alternativeIds = listOf("kb_slingshot", "kb_dead_bug", "kb_plank_pull_through"),
+            difficulty = MovementDifficulty.ACCESSIBLE,
             animationKind = AnimationKind.KNEELING_CHOP
         )
     )
@@ -1488,6 +1527,7 @@ object ExerciseCatalog {
             primaryMuscles = listOf("Colonne thoracique", "Lombaires"),
             secondaryMuscles = listOf("Omoplates"),
             minLevel = FitnessLevel.BEGINNER,
+            difficulty = MovementDifficulty.VERY_EASY,
             isUnilateral = false,
             recommendedWeightMinKg = 0,
             recommendedWeightMaxKg = 0,
@@ -1519,6 +1559,7 @@ object ExerciseCatalog {
             primaryMuscles = listOf("Hanches", "Ischio-jambiers", "Fessiers"),
             secondaryMuscles = listOf("Core"),
             minLevel = FitnessLevel.BEGINNER,
+            difficulty = MovementDifficulty.VERY_EASY,
             isUnilateral = false,
             recommendedWeightMinKg = 0,
             recommendedWeightMaxKg = 0,
@@ -1549,6 +1590,7 @@ object ExerciseCatalog {
             primaryMuscles = listOf("Fléchisseurs de hanche", "Colonne thoracique", "Ischio-jambiers"),
             secondaryMuscles = listOf("Épaules"),
             minLevel = FitnessLevel.BEGINNER,
+            difficulty = MovementDifficulty.VERY_EASY,
             isUnilateral = true,
             recommendedWeightMinKg = 0,
             recommendedWeightMaxKg = 0,
@@ -1579,6 +1621,7 @@ object ExerciseCatalog {
             primaryMuscles = listOf("Épaules", "Poignets", "Hanches & Chevilles"),
             secondaryMuscles = listOf("Haut du dos"),
             minLevel = FitnessLevel.BEGINNER,
+            difficulty = MovementDifficulty.VERY_EASY,
             isUnilateral = false,
             recommendedWeightMinKg = 0,
             recommendedWeightMaxKg = 0,
@@ -1612,6 +1655,7 @@ object ExerciseCatalog {
             primaryMuscles = listOf("Ischio-jambiers", "Fessiers", "Psoas"),
             secondaryMuscles = listOf("Bas du dos"),
             minLevel = FitnessLevel.BEGINNER,
+            difficulty = MovementDifficulty.VERY_EASY,
             isUnilateral = true,
             recommendedWeightMinKg = 0,
             recommendedWeightMaxKg = 0,
@@ -1642,6 +1686,7 @@ object ExerciseCatalog {
             primaryMuscles = listOf("Grand dorsal", "Épaules", "Lombaires"),
             secondaryMuscles = listOf("Diaphragme"),
             minLevel = FitnessLevel.BEGINNER,
+            difficulty = MovementDifficulty.VERY_EASY,
             isUnilateral = false,
             recommendedWeightMinKg = 0,
             recommendedWeightMaxKg = 0,
@@ -1665,6 +1710,12 @@ object ExerciseCatalog {
     )
 
     val allExercises: List<Exercise> = mainExercises + warmupExercises + cooldownExercises
+
+    val mainExercisesSortedByDifficulty: List<Exercise> =
+        mainExercises.sortedWith(compareBy<Exercise> { it.difficulty.tier }.thenBy { it.pattern.ordinal }.thenBy { it.name })
+
+    fun eligibleMainExercises(maxDifficulty: MovementDifficulty): List<Exercise> =
+        mainExercises.filter { it.difficulty.tier <= maxDifficulty.tier }
 
     val byId: Map<String, Exercise> = allExercises.associateBy { it.id }
 

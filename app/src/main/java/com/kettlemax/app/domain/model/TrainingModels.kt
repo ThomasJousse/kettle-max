@@ -32,6 +32,65 @@ enum class FitnessLevel(val label: String, val shortLabel: String) {
 }
 
 @Serializable
+enum class MovementDifficulty(
+    val tier: Int,
+    val label: String,
+    val shortLabel: String,
+    val stars: String,
+    val description: String,
+    val criteriaSummary: String
+) {
+    VERY_EASY(
+        tier = 1,
+        label = "Niveau 1 · Fondamental",
+        shortLabel = "Niv. 1 · Facile",
+        stars = "★☆☆☆",
+        description = "Mouvements bilatéraux ou au sol très stables — idéal pour débuter en sécurité.",
+        criteriaSummary = "Base d'appui large, trajectoire simple sans balistique complexe, charge symétrique ou guidée par le sol."
+    ),
+    ACCESSIBLE(
+        tier = 2,
+        label = "Niveau 2 · Progression",
+        shortLabel = "Niv. 2 · Modéré",
+        stars = "★★☆☆",
+        description = "Charnières contrôlées, unilatéral stable et initiation balistique (Swing 2 mains, Demi-TGU).",
+        criteriaSummary = "Introduction du travail unilatéral stable, de la charnière de hanche dynamique et du premier balistique à 2 mains."
+    ),
+    TECHNICAL(
+        tier = 3,
+        label = "Niveau 3 · Technique",
+        shortLabel = "Niv. 3 · Technique",
+        stars = "★★★☆",
+        description = "Balistiques 1 bras, position Rack, équilibre unilatéral avancé et poussées strictes.",
+        criteriaSummary = "Coordination rapide hanche-bras (Clean, High Pull), stabilisation anti-rotationnelle intense ou appui sur 1 jambe."
+    ),
+    EXPERT(
+        tier = 4,
+        label = "Niveau 4 · Expert",
+        shortLabel = "Niv. 4 · Expert",
+        stars = "★★★★",
+        description = "Haute technicité balistique, instabilité maximale ou enchaînement complet (Snatch, TGU, Bottoms-Up).",
+        criteriaSummary = "Synchronisation multi-planaire complète, contrôle articulaire fin sous charge instable ou vitesse maximale."
+    );
+
+    val cumulativeLabel: String
+        get() = when (this) {
+            VERY_EASY -> "Niv. 1 uniquement (Facile)"
+            ACCESSIBLE -> "Niv. 1 à 2 (Modéré)"
+            TECHNICAL -> "Niv. 1 à 3 (Technique)"
+            EXPERT -> "Tous niveaux (Niv. 1 à 4)"
+        }
+
+    companion object {
+        fun recommendedForLevel(level: FitnessLevel): MovementDifficulty = when (level) {
+            FitnessLevel.BEGINNER -> VERY_EASY
+            FitnessLevel.INTERMEDIATE -> TECHNICAL
+            FitnessLevel.ADVANCED -> EXPERT
+        }
+    }
+}
+
+@Serializable
 enum class BodyZone(val label: String, val shortLabel: String) {
     FULL_BODY("Full Body", "Full Body"),
     UPPER_BODY("Haut du corps", "Haut"),
@@ -149,6 +208,7 @@ data class Exercise(
     val primaryMuscles: List<String>,
     val secondaryMuscles: List<String>,
     val minLevel: FitnessLevel,
+    val difficulty: MovementDifficulty = MovementDifficulty.ACCESSIBLE,
     val isUnilateral: Boolean,
     val isBallistic: Boolean = false,
     val recommendedWeightMinKg: Int,
@@ -210,6 +270,7 @@ data class WorkoutPlan(
     val programWeek: Int? = null,
     val programDay: Int? = null,
     val level: FitnessLevel,
+    val maxMovementDifficulty: MovementDifficulty = MovementDifficulty.EXPERT,
     val weightKg: Double,
     val secondaryWeightKg: Double? = null,
     val zones: List<BodyZone>,

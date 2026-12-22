@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
@@ -63,19 +64,29 @@ import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.data.catalog.TechniqueDrillCatalog
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.Exercise
+import com.kettlemax.app.domain.model.MovementDifficulty
 import com.kettlemax.app.domain.model.MovementPattern
 import com.kettlemax.app.ui.components.KettlebellExerciseCanvas
+import com.kettlemax.app.ui.components.MovementDifficultyBadge
+import com.kettlemax.app.ui.components.ScienceInfoIcon
+import com.kettlemax.app.ui.components.accentColor
 
 @Composable
 fun ExercisesLibraryScreen(
-    onOpenExercise: (String) -> Unit
+    onOpenExercise: (String) -> Unit,
+    onStartDifficultyWorkout: (MovementDifficulty) -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var selectedZone by remember { mutableStateOf<BodyZone?>(null) }
+    var selectedDifficulty by remember { mutableStateOf<MovementDifficulty?>(null) }
     var includeMobility by remember { mutableStateOf(false) }
 
-    val filtered = remember(query, selectedZone, includeMobility) {
-        val base = if (includeMobility) ExerciseCatalog.allExercises else ExerciseCatalog.mainExercises
+    val filtered = remember(query, selectedZone, selectedDifficulty, includeMobility) {
+        val base = if (includeMobility) {
+            ExerciseCatalog.allExercises
+        } else {
+            ExerciseCatalog.mainExercisesSortedByDifficulty
+        }
         base.filter { ex ->
             val matchesQuery = query.isBlank() ||
                 ex.name.contains(query, ignoreCase = true) ||
@@ -83,7 +94,19 @@ fun ExercisesLibraryScreen(
                 ex.primaryMuscles.any { it.contains(query, ignoreCase = true) } ||
                 ex.scientificRef.citation.contains(query, ignoreCase = true)
             val matchesZone = selectedZone == null || selectedZone in ex.zones
-            matchesQuery && matchesZone
+            val matchesDiff = selectedDifficulty == null || ex.difficulty == selectedDifficulty
+            matchesQuery && matchesZone && matchesDiff
+        }.sortedWith(
+            compareBy<Exercise> { it.difficulty.tier }
+                .thenBy { it.pattern.ordinal }
+                .thenBy { it.name }
+        )
+    }
+
+    val groupedByDifficulty = remember(filtered) {
+        MovementDifficulty.entries.mapNotNull { diff ->
+            val list = filtered.filter { it.difficulty == diff }
+            if (list.isEmpty()) null else diff to list
         }
     }
 
@@ -96,12 +119,23 @@ fun ExercisesLibraryScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Bibliothèque d'exercices",
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                    ScienceInfoIcon(
+                        title = "Classement par difficulté technique (Niv. 1 à 4)",
+                        methodSummary = "Les 38 mouvements principaux sont classés du plus stable et accessible (Niv. 1 · Fondamental) au plus technique et balistique (Niv. 4 · Expert) pour progresser sans risque.",
+                        scientificBenefit = "Installer d'abord les patrons moteurs simples et stables (charnière, squat, gainage) avant les mouvements balistiques unilatéraux réduit le risque lombaire et accélère les gains de force (McGill & Marshall, 2012 ; Jay et al., 2011).",
+                        iconSize = 18.dp
+                    )
+                }
                 Text(
-                    text = "Bibliothèque d'exercices",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-                Text(
-                    text = "${ExerciseCatalog.mainExercises.size} mouvements fondamentaux validés par la recherche + mobilité",
+                    text = "${ExerciseCatalog.mainExercises.size} mouvements classés par difficulté technique + mobilité",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -120,6 +154,39 @@ fun ExercisesLibraryScreen(
             )
         }
 
+        // Difficulty Tier Filter Chips (Ranked 1 -> 4)
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selectedDifficulty == null,
+                        onClick = { selectedDifficulty = null },
+                        label = { Text("Toutes difficultés") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
+                items(MovementDifficulty.entries) { diff ->
+                    val count = ExerciseCatalog.mainExercises.count { it.difficulty == diff }
+                    val accent = diff.accentColor()
+                    FilterChip(
+                        selected = selectedDifficulty == diff,
+                        onClick = { selectedDifficulty = if (selectedDifficulty == diff) null else diff },
+                        label = {
+                            Text("${diff.stars} Niv. ${diff.tier} ($count)")
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = accent,
+                            selectedLabelColor = MaterialTheme.colorScheme.surface
+                        )
+                    )
+                }
+            }
+        }
+
+        // Body Zone Filter Chips
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -129,10 +196,10 @@ fun ExercisesLibraryScreen(
                             selectedZone = null
                             includeMobility = false
                         },
-                        label = { Text("Tous (${ExerciseCatalog.mainExercises.size})") },
+                        label = { Text("Toutes zones") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     )
                 }
@@ -161,11 +228,94 @@ fun ExercisesLibraryScreen(
             }
         }
 
-        items(filtered, key = { it.id }) { ex ->
-            ExerciseLibraryCard(exercise = ex, onClick = { onOpenExercise(ex.id) })
+        // Ranked sections by Difficulty Tier (Niv. 1 -> Niv. 4) with 1-tap workout launch
+        groupedByDifficulty.forEach { (diff, tierExercises) ->
+            item(key = "header_${diff.name}") {
+                DifficultyTierHeader(
+                    difficulty = diff,
+                    count = tierExercises.size,
+                    onStartWorkout = { onStartDifficultyWorkout(diff) }
+                )
+            }
+            items(tierExercises, key = { it.id }) { ex ->
+                ExerciseLibraryCard(exercise = ex, onClick = { onOpenExercise(ex.id) })
+            }
         }
 
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun DifficultyTierHeader(
+    difficulty: MovementDifficulty,
+    count: Int,
+    onStartWorkout: () -> Unit
+) {
+    val accent = difficulty.accentColor()
+    Surface(
+        color = accent.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = difficulty.stars,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = accent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${difficulty.label} ($count)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = accent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Text(
+                text = difficulty.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = onStartWorkout,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(34.dp)
+            ) {
+                Icon(
+                    Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = "Séance ${difficulty.cumulativeLabel}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
     }
 }
 
@@ -199,13 +349,23 @@ private fun ExerciseLibraryCard(
             ) {
                 Text(
                     text = exercise.name,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${exercise.pattern.label} · ${exercise.minLevel.label}${if (exercise.isUnilateral) " · Unilatéral" else ""}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MovementDifficultyBadge(difficulty = exercise.difficulty, compact = true)
+                    Text(
+                        text = "${exercise.pattern.label}${if (exercise.isUnilateral) " · Unilat." else ""}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
                     text = exercise.primaryMuscles.joinToString(", "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -321,14 +481,25 @@ fun ExerciseDetailScreen(
                 }
             }
 
-            // Tags & Weight Range
+            // Tags, Technical Difficulty & Weight Range
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MovementDifficultyBadge(difficulty = exercise.difficulty)
+                        Text(
+                            text = exercise.pattern.label.uppercase() +
+                                if (exercise.isUnilateral) " · UNILATÉRAL" else " · BILATÉRAL",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(
-                        text = "${exercise.pattern.label.uppercase()} · ${exercise.minLevel.label.uppercase()}" +
-                            if (exercise.isUnilateral) " · UNILATÉRAL" else "",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        text = exercise.difficulty.criteriaSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (exercise.recommendedWeightMaxKg > 0) {
                         Text(

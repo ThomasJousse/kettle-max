@@ -3,6 +3,7 @@ package com.kettlemax.app.domain.engine
 import com.kettlemax.app.data.catalog.ExerciseCatalog
 import com.kettlemax.app.domain.model.Exercise
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.MovementDifficulty
 import com.kettlemax.app.domain.model.WorkoutPlan
 
 object ExerciseAlternativeEngine {
@@ -14,7 +15,8 @@ object ExerciseAlternativeEngine {
     fun getAlternatives(
         exerciseId: String,
         level: FitnessLevel,
-        currentWorkoutExerciseIds: Set<String> = emptySet()
+        currentWorkoutExerciseIds: Set<String> = emptySet(),
+        maxDifficulty: MovementDifficulty = MovementDifficulty.EXPERT
     ): List<Exercise> {
         val current = ExerciseCatalog.byId[exerciseId] ?: return emptyList()
 
@@ -25,7 +27,11 @@ object ExerciseAlternativeEngine {
 
         val combined = (explicitAlts + samePatternAlts)
             .distinctBy { it.id }
-            .filter { it.minLevel.ordinal <= level.ordinal }
+            .filter { it.difficulty.tier <= maxDifficulty.tier || it.minLevel.ordinal <= level.ordinal }
+            .sortedWith(
+                compareBy<Exercise> { it.difficulty.tier > maxDifficulty.tier }
+                    .thenBy { it.difficulty.tier }
+            )
 
         val notInWorkout = combined.filter { it.id !in currentWorkoutExerciseIds }
         return if (notInWorkout.isNotEmpty()) notInWorkout else combined

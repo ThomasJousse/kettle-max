@@ -26,6 +26,7 @@ import com.kettlemax.app.domain.engine.WorkoutGeneratorEngine
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.DailyReadiness
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.MovementDifficulty
 import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.ProgramSessionTemplate
 import com.kettlemax.app.domain.model.ProgressionAdvice
@@ -278,7 +279,8 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
         includeWarmup: Boolean,
         includeCooldown: Boolean,
         seed: Int,
-        twoBlockOverride: Boolean? = null
+        twoBlockOverride: Boolean? = null,
+        maxDifficulty: MovementDifficulty = MovementDifficulty.recommendedForLevel(level)
     ) {
         val prof = userProfile.value ?: UserProfile()
         val effectiveSeed = (seed * 31) + generationCounter++ + (System.currentTimeMillis() and 0xFFFF).toInt()
@@ -294,10 +296,27 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
             adjustableMode = prof.adjustableKbMode,
             plateInventory = prof.plateInventory,
             twoBlockMode = twoBlockOverride ?: prof.twoBlockModeEnabled,
-            recentExerciseIds = lastGeneratedExerciseIds
+            recentExerciseIds = lastGeneratedExerciseIds,
+            maxDifficulty = maxDifficulty
         )
         lastGeneratedExerciseIds = generated.mainSteps.filterNot { it.isPlateChangeStep }.map { it.exerciseId }.toSet()
         setPreviewBasePlan(generated)
+    }
+
+    fun openWorkoutForDifficulty(maxDifficulty: MovementDifficulty) {
+        val prof = userProfile.value ?: UserProfile()
+        openGeneratedWorkout(
+            weightKg = prof.defaultWeightKg,
+            level = prof.level,
+            zones = setOf(BodyZone.FULL_BODY),
+            duration = WorkoutDuration.fromMinutes(prof.preferredDurationMin),
+            format = WorkoutFormat.SETS_REPS,
+            includeWarmup = true,
+            includeCooldown = true,
+            seed = generationCounter++,
+            twoBlockOverride = prof.twoBlockModeEnabled,
+            maxDifficulty = maxDifficulty
+        )
     }
 
     fun rerollPreviewWorkout() {
@@ -316,7 +335,8 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
             adjustableMode = prof.adjustableKbMode,
             plateInventory = prof.plateInventory,
             twoBlockMode = prof.twoBlockModeEnabled,
-            recentExerciseIds = current.mainSteps.filterNot { it.isPlateChangeStep }.map { it.exerciseId }.toSet()
+            recentExerciseIds = current.mainSteps.filterNot { it.isPlateChangeStep }.map { it.exerciseId }.toSet(),
+            maxDifficulty = current.maxMovementDifficulty
         )
         lastGeneratedExerciseIds = regenerated.mainSteps.filterNot { it.isPlateChangeStep }.map { it.exerciseId }.toSet()
         setPreviewBasePlan(regenerated)
@@ -404,7 +424,8 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
                 format = base.format,
                 baseSets = step.sets,
                 allowVariantSwap = true,
-                adjustableBase12Floor = prof.adjustableKbMode
+                adjustableBase12Floor = prof.adjustableKbMode,
+                maxDifficulty = base.maxMovementDifficulty
             )
         }
         val updatedBase = base.copy(

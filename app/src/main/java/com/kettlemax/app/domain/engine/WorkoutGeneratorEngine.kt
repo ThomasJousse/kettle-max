@@ -5,6 +5,7 @@ import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.Exercise
 import com.kettlemax.app.domain.model.ExercisePhase
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.MovementDifficulty
 import com.kettlemax.app.domain.model.MovementPattern
 import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.ProgramSessionTemplate
@@ -89,7 +90,8 @@ object WorkoutGeneratorEngine {
         adjustableMode: Boolean = false,
         plateInventory: PlateInventory = PlateInventory.BASE_ONLY,
         twoBlockMode: Boolean = false,
-        recentExerciseIds: Set<String> = emptySet()
+        recentExerciseIds: Set<String> = emptySet(),
+        maxDifficulty: MovementDifficulty = MovementDifficulty.recommendedForLevel(level)
     ): WorkoutPlan {
         val effectiveZones = if (zones.isEmpty()) setOf(BodyZone.FULL_BODY) else zones
         val isFullBody = BodyZone.FULL_BODY in effectiveZones
@@ -103,7 +105,7 @@ object WorkoutGeneratorEngine {
         }
 
         val eligible = ExerciseCatalog.mainExercises.filter { ex ->
-            ex.minLevel.ordinal <= level.ordinal
+            ex.difficulty.tier <= maxDifficulty.tier
         }
 
         val selected = selectBalancedExercises(
@@ -113,7 +115,8 @@ object WorkoutGeneratorEngine {
             targetCount = exerciseCount,
             format = format,
             seed = seed,
-            recentExerciseIds = recentExerciseIds
+            recentExerciseIds = recentExerciseIds,
+            maxDifficulty = maxDifficulty
         )
 
         val (mainSteps, secondaryWeight) = buildAdaptedMainSteps(
@@ -124,7 +127,8 @@ object WorkoutGeneratorEngine {
             baseSets = baseSets,
             adjustableMode = adjustableMode,
             plateInventory = plateInventory,
-            twoBlockMode = twoBlockMode
+            twoBlockMode = twoBlockMode,
+            maxDifficulty = maxDifficulty
         )
 
         val zoneTitle = if (isFullBody) {
@@ -152,6 +156,7 @@ object WorkoutGeneratorEngine {
             weightKg = weightKg,
             secondaryWeightKg = secondaryWeight,
             level = level,
+            maxDifficulty = maxDifficulty,
             selected = selected
         )
 
@@ -164,8 +169,9 @@ object WorkoutGeneratorEngine {
         return WorkoutPlan(
             id = "custom_${UUID.randomUUID().toString().take(8)}",
             title = "Séance $zoneTitle · ${duration.label}",
-            subtitle = "${format.label} · ${level.label} · $weightSummary",
+            subtitle = "${format.label} · ${maxDifficulty.shortLabel} · $weightSummary",
             level = level,
+            maxMovementDifficulty = maxDifficulty,
             weightKg = weightKg,
             secondaryWeightKg = secondaryWeight,
             zones = effectiveZones.toList(),
@@ -196,7 +202,8 @@ object WorkoutGeneratorEngine {
         baseSets: Int,
         adjustableMode: Boolean,
         plateInventory: PlateInventory,
-        twoBlockMode: Boolean
+        twoBlockMode: Boolean,
+        maxDifficulty: MovementDifficulty = MovementDifficulty.EXPERT
     ): Pair<List<WorkoutExerciseStep>, Double?> {
         val canUseTwoBlocks = adjustableMode &&
             twoBlockMode &&
@@ -222,7 +229,8 @@ object WorkoutGeneratorEngine {
                         format = format,
                         baseSets = baseSets,
                         allowVariantSwap = true,
-                        adjustableBase12Floor = true
+                        adjustableBase12Floor = true,
+                        maxDifficulty = maxDifficulty
                     )
                 }
                 val transitionStep = WorkoutExerciseStep(
@@ -246,7 +254,8 @@ object WorkoutGeneratorEngine {
                         format = format,
                         baseSets = baseSets,
                         allowVariantSwap = true,
-                        adjustableBase12Floor = true
+                        adjustableBase12Floor = true,
+                        maxDifficulty = maxDifficulty
                     )
                 }
                 return Pair(block1 + transitionStep + block2, lightKg)
@@ -261,7 +270,8 @@ object WorkoutGeneratorEngine {
                 format = format,
                 baseSets = baseSets,
                 allowVariantSwap = true,
-                adjustableBase12Floor = adjustableMode
+                adjustableBase12Floor = adjustableMode,
+                maxDifficulty = maxDifficulty
             )
         }
         return Pair(singleSteps, null)
@@ -274,18 +284,28 @@ object WorkoutGeneratorEngine {
         targetCount: Int,
         format: WorkoutFormat,
         seed: Int,
-        recentExerciseIds: Set<String> = emptySet()
+        recentExerciseIds: Set<String> = emptySet(),
+        maxDifficulty: MovementDifficulty = MovementDifficulty.EXPERT
     ): List<Exercise> {
         val chosen = mutableListOf<Exercise>()
-        val rng = kotlin.random.Random(seed * 7919 + targetCount * 31 + format.ordinal * 17)
+        val rng = kotlin.random.Random(seed * 7919 + targetCount * 31 + format.ordinal * 17 + maxDifficulty.tier * 13)
 
-        // Rotate Full-Body pattern templates so workouts genuinely vary between Hinge/Ballistic, Squat/Unilateral, Push/Pull/Core!
-        val fullBodyTemplates = listOf(
-            listOf(MovementPattern.BALLISTIC, MovementPattern.SQUAT, MovementPattern.PUSH, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.HIP_HINGE),
-            listOf(MovementPattern.HIP_HINGE, MovementPattern.PUSH, MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.BALLISTIC),
-            listOf(MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.HIP_HINGE, MovementPattern.PUSH, MovementPattern.CARRY_CORE, MovementPattern.BALLISTIC),
-            listOf(MovementPattern.BALLISTIC, MovementPattern.PUSH, MovementPattern.CARRY_CORE, MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.HIP_HINGE)
-        )
+        // When difficulty is Tier 1 (VERY_EASY, no ballistics yet), replace BALLISTIC slots with HIP_HINGE / CORE
+        val fullBodyTemplates = if (maxDifficulty == MovementDifficulty.VERY_EASY) {
+            listOf(
+                listOf(MovementPattern.HIP_HINGE, MovementPattern.SQUAT, MovementPattern.PUSH, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.HIP_HINGE),
+                listOf(MovementPattern.SQUAT, MovementPattern.PUSH, MovementPattern.HIP_HINGE, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.SQUAT),
+                listOf(MovementPattern.HIP_HINGE, MovementPattern.PULL, MovementPattern.SQUAT, MovementPattern.PUSH, MovementPattern.CARRY_CORE, MovementPattern.PULL),
+                listOf(MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.HIP_HINGE, MovementPattern.PUSH, MovementPattern.CARRY_CORE)
+            )
+        } else {
+            listOf(
+                listOf(MovementPattern.BALLISTIC, MovementPattern.SQUAT, MovementPattern.PUSH, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.HIP_HINGE),
+                listOf(MovementPattern.HIP_HINGE, MovementPattern.PUSH, MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.BALLISTIC),
+                listOf(MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.HIP_HINGE, MovementPattern.PUSH, MovementPattern.CARRY_CORE, MovementPattern.BALLISTIC),
+                listOf(MovementPattern.BALLISTIC, MovementPattern.PUSH, MovementPattern.CARRY_CORE, MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.HIP_HINGE)
+            )
+        }
 
         val desiredPatterns = when {
             isFullBody -> fullBodyTemplates[Math.floorMod(seed, fullBodyTemplates.size)]
@@ -376,6 +396,7 @@ object WorkoutGeneratorEngine {
         weightKg: Double,
         secondaryWeightKg: Double?,
         level: FitnessLevel,
+        maxDifficulty: MovementDifficulty,
         selected: List<Exercise>
     ): String {
         val patterns = selected.map { it.pattern.label }.distinct().joinToString(", ")
@@ -392,7 +413,7 @@ object WorkoutGeneratorEngine {
         val blockNote = if (secondaryWeightKg != null) {
             " Optimisée en 2 blocs (${AdjustableKettlebellEngine.formatKg(weightKg)} puis ${AdjustableKettlebellEngine.formatKg(secondaryWeightKg)}) avec 1 seul changement de disques."
         } else {
-            " Calibrée pour ${AdjustableKettlebellEngine.formatKg(weightKg)} (${level.label})."
+            " Calibrée pour ${AdjustableKettlebellEngine.formatKg(weightKg)} (${level.label} · ${maxDifficulty.cumulativeLabel})."
         }
         return "Séance équilibrée autour de : $patterns.$blockNote $formatNote"
     }

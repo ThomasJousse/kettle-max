@@ -22,6 +22,7 @@ import com.kettlemax.app.domain.engine.WorkoutGeneratorEngine
 import com.kettlemax.app.domain.model.BodyZone
 import com.kettlemax.app.domain.model.DailyReadiness
 import com.kettlemax.app.domain.model.FitnessLevel
+import com.kettlemax.app.domain.model.MovementDifficulty
 import com.kettlemax.app.domain.model.MuscleRecoveryState
 import com.kettlemax.app.domain.model.PlateInventory
 import com.kettlemax.app.domain.model.RpeFeedback
@@ -354,5 +355,47 @@ class KettleMaxEngineTest {
             "Expected minimal overlap between consecutive Beginner Full Body workouts, got overlap=$overlap",
             overlap.size <= 1
         )
+    }
+
+    @Test
+    fun movementDifficultyClassification_ranksAllExercisesAndStrictlyFiltersGeneratedWorkouts() {
+        val sorted = ExerciseCatalog.mainExercisesSortedByDifficulty
+        assertEquals(ExerciseCatalog.mainExercises.size, sorted.size)
+        for (i in 1 until sorted.size) {
+            assertTrue(
+                "Expected non-decreasing difficulty tier at index $i",
+                sorted[i].difficulty.tier >= sorted[i - 1].difficulty.tier
+            )
+        }
+        // Every tier should contain exercises
+        MovementDifficulty.entries.forEach { tier ->
+            val count = ExerciseCatalog.mainExercises.count { it.difficulty == tier }
+            assertTrue("Expected exercises in tier $tier", count >= 3)
+        }
+
+        // Strict ceiling check across all 5 body zones for Niv. 1 (VERY_EASY) and Niv. 2 (ACCESSIBLE)
+        for (cap in listOf(MovementDifficulty.VERY_EASY, MovementDifficulty.ACCESSIBLE, MovementDifficulty.TECHNICAL)) {
+            for (zone in BodyZone.entries) {
+                val plan = WorkoutGeneratorEngine.generateCustomWorkout(
+                    weightKg = 12.0,
+                    level = FitnessLevel.BEGINNER,
+                    zones = setOf(zone),
+                    duration = WorkoutDuration.MIN_20,
+                    format = WorkoutFormat.SETS_REPS,
+                    seed = 7,
+                    adjustableMode = true,
+                    maxDifficulty = cap
+                )
+                assertEquals(cap, plan.maxMovementDifficulty)
+                assertTrue("Expected non-empty workout for $cap / $zone", plan.mainSteps.isNotEmpty())
+                plan.mainSteps.filterNot { it.isPlateChangeStep }.forEach { step ->
+                    val ex = ExerciseCatalog.findById(step.exerciseId)
+                    assertTrue(
+                        "Exercise ${ex.id} (tier ${ex.difficulty.tier}) exceeded selected cap ${cap.tier} for zone $zone",
+                        ex.difficulty.tier <= cap.tier
+                    )
+                }
+            }
+        }
     }
 }

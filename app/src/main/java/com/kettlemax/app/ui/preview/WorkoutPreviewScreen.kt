@@ -65,6 +65,7 @@ import com.kettlemax.app.domain.model.WorkoutExerciseStep
 import com.kettlemax.app.domain.model.WorkoutPlan
 import com.kettlemax.app.ui.components.DecathlonPlateRecipeCard
 import com.kettlemax.app.ui.components.KettlebellExerciseCanvas
+import com.kettlemax.app.ui.components.MovementDifficultyBadge
 import com.kettlemax.app.ui.components.ScienceInfoIcon
 import com.kettlemax.app.ui.components.SmartWeightSelector
 
@@ -163,11 +164,19 @@ fun WorkoutPreviewScreen(
             // Title & Meta
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "${plan.format.label.uppercase()} · ${plan.durationMinutes} MIN · ${plan.level.label.uppercase()}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "${plan.format.label.uppercase()} · ${plan.durationMinutes} MIN · ${plan.level.label.uppercase()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (plan.programId == null) {
+                            MovementDifficultyBadge(difficulty = plan.maxMovementDifficulty, compact = true)
+                        }
+                    }
                     Text(
                         text = plan.title,
                         style = MaterialTheme.typography.headlineMedium
@@ -415,11 +424,12 @@ fun WorkoutPreviewScreen(
     if (currentSwapIdx != null && currentSwapIdx in plan.mainSteps.indices) {
         val currentStep = plan.mainSteps[currentSwapIdx]
         val currentEx = ExerciseCatalog.findById(currentStep.exerciseId)
-        val alternatives = remember(currentStep.exerciseId, plan.level, plan.mainSteps) {
+        val alternatives = remember(currentStep.exerciseId, plan.level, plan.maxMovementDifficulty, plan.mainSteps) {
             ExerciseAlternativeEngine.getAlternatives(
                 exerciseId = currentStep.exerciseId,
                 level = plan.level,
-                currentWorkoutExerciseIds = plan.mainSteps.map { it.exerciseId }.toSet()
+                currentWorkoutExerciseIds = plan.mainSteps.map { it.exerciseId }.toSet(),
+                maxDifficulty = plan.maxMovementDifficulty
             )
         }
         ModalBottomSheet(onDismissRequest = { swapIndex = null }) {
@@ -457,8 +467,20 @@ fun WorkoutPreviewScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(alt.name, style = MaterialTheme.typography.titleMedium)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = alt.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        MovementDifficultyBadge(difficulty = alt.difficulty, compact = true)
+                                    }
                                     Text(
                                         text = "${alt.primaryMuscles.joinToString(", ")} · ${alt.scientificRef.evidenceTag}",
                                         style = MaterialTheme.typography.labelMedium,
@@ -548,8 +570,11 @@ private fun MainExercisePreviewCard(
             ) {
                 Text(
                     text = "$index. ${exercise.name}",
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
+                MovementDifficultyBadge(difficulty = exercise.difficulty, compact = true)
                 Text(
                     text = "$prescription · ${AdjustableKettlebellEngine.formatKg(step.weightKg)} · $restText",
                     style = MaterialTheme.typography.labelLarge,
