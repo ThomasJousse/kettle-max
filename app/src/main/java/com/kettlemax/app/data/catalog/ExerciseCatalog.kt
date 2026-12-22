@@ -1072,7 +1072,7 @@ object ExerciseCatalog {
                 evidenceTag = "Pic EMG Fessiers"
             ),
             alternativeIds = listOf("kb_rdl", "kb_deadlift", "kb_b_stance_rdl"),
-            animationKind = AnimationKind.HALF_TGU
+            animationKind = AnimationKind.GLUTE_BRIDGE
         ),
         Exercise(
             id = "kb_b_stance_rdl",
@@ -1183,7 +1183,7 @@ object ExerciseCatalog {
                 evidenceTag = "Adducteurs & Fessiers"
             ),
             alternativeIds = listOf("kb_goblet_squat", "kb_split_squat", "kb_lateral_lunge"),
-            animationKind = AnimationKind.GOBLET_SQUAT
+            animationKind = AnimationKind.SUMO_SQUAT
         ),
         Exercise(
             id = "kb_split_squat",
@@ -1293,7 +1293,7 @@ object ExerciseCatalog {
             ),
             alternativeIds = listOf("kb_overhead_press", "kb_floor_press", "kb_push_press"),
             heavyFallbackId = "kb_push_press",
-            animationKind = AnimationKind.OVERHEAD_PRESS
+            animationKind = AnimationKind.HALF_KNEELING_PRESS
         ),
         Exercise(
             id = "kb_crush_grip_press",
@@ -1403,7 +1403,7 @@ object ExerciseCatalog {
                 evidenceTag = "Dorsaux + Anti-Extension"
             ),
             alternativeIds = listOf("kb_two_hand_row", "kb_single_arm_row", "kb_dead_bug"),
-            animationKind = AnimationKind.DEAD_BUG
+            animationKind = AnimationKind.PULLOVER
         ),
         Exercise(
             id = "kb_slingshot",
