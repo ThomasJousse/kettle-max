@@ -1031,8 +1031,449 @@ object ExerciseCatalog {
                 finding = "Entraîne l'anti-extension lombaire sous charge en toute sécurité, idéal pour construire le bracing nécessaire aux swings et presses.",
                 evidenceTag = "Anti-Extension Safe"
             ),
-            alternativeIds = listOf("kb_plank_pull_through", "kb_suitcase_carry", "kb_half_tgu"),
+            alternativeIds = listOf("kb_plank_pull_through", "kb_suitcase_carry", "kb_half_tgu", "kb_slingshot"),
             animationKind = AnimationKind.DEAD_BUG
+        ),
+
+        // ==================== +12 NEW EVIDENCE-BASED VARIETY EXERCISES ====================
+        Exercise(
+            id = "kb_glute_bridge",
+            name = "Pont Fessier Kettlebell (Glute Bridge)",
+            englishName = "Kettlebell Glute Bridge",
+            pattern = MovementPattern.HIP_HINGE,
+            zones = listOf(BodyZone.LOWER_BODY, BodyZone.BACK_POSTERIOR, BodyZone.FULL_BODY),
+            primaryMuscles = listOf("Grand fessier", "Ischio-jambiers"),
+            secondaryMuscles = listOf("Core", "Érecteurs spinaux"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = false,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 32,
+            defaultReps = 12,
+            defaultWorkSeconds = 40,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Allongé sur le dos, genoux fléchis pieds à plat largeur de hanches.",
+                "Pose la kettlebell sur le pli des hanches en la maintenant fermement à deux mains."
+            ),
+            executionSteps = listOf(
+                "Pousse dans les talons et contracte fort les fessiers pour lever le bassin jusqu'à l'alignement épaules-hanches-genoux.",
+                "Marque une pause d'1 seconde en haut sans cambrer le bas du dos.",
+                "Redescends lentement (2–3s) jusqu'à frôler le sol."
+            ),
+            breathingCue = "Expire en poussant les hanches vers le plafond, inspire à la descente.",
+            commonMistakes = listOf(
+                "Hyper-étendre les lombaires au lieu de contracter les fessiers.",
+                "Placer les pieds trop loin des fesses (transfère tout sur les ischios)."
+            ),
+            scientificRef = ScientificReference(
+                citation = "Contreras et al. (2015)",
+                journal = "Journal of Applied Biomechanics",
+                finding = "L'extension de hanche en pont/hip thrust génère la plus forte activation EMG du grand fessier en fin d'amplitude, en complément parfait du Squat et du RDL.",
+                evidenceTag = "Pic EMG Fessiers"
+            ),
+            alternativeIds = listOf("kb_rdl", "kb_deadlift", "kb_b_stance_rdl"),
+            animationKind = AnimationKind.HALF_TGU
+        ),
+        Exercise(
+            id = "kb_b_stance_rdl",
+            name = "RDL Appui Décalé (B-Stance RDL)",
+            englishName = "Kettlebell B Stance Romanian Deadlift",
+            pattern = MovementPattern.HIP_HINGE,
+            zones = listOf(BodyZone.LOWER_BODY, BodyZone.BACK_POSTERIOR, BodyZone.FULL_BODY),
+            primaryMuscles = listOf("Ischio-jambiers", "Grand fessier", "Moyen fessier"),
+            secondaryMuscles = listOf("Érecteurs spinaux", "Obliques"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = true,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 28,
+            defaultReps = 8,
+            defaultWorkSeconds = 35,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Pied avant bien à plat (80 % du poids), pied arrière en appui léger sur la pointe juste derrière le talon (béquille).",
+                "Kettlebell tenue dans la main opposée à la jambe avant (ou à deux mains)."
+            ),
+            executionSteps = listOf(
+                "Recule les hanches dos plat en gardant le tibia avant vertical.",
+                "Descends jusqu'à un fort étirement de l'ischio avant, puis remonte en contractant le fessier."
+            ),
+            breathingCue = "Inspire sur la descente contrôlée, expire à la remontée.",
+            commonMistakes = listOf(
+                "Mettre trop de poids sur le pied arrière.",
+                "Arrondir le bas du dos."
+            ),
+            scientificRef = ScientificReference(
+                citation = "Zebis et al. (2013) & McCurdy et al. (2010)",
+                journal = "BJSM / JSCR",
+                finding = "Permet de surcharger unilatéralement les ischios et le fessier dès 12 kg avec une stabilité supérieure au RDL sur 1 jambe.",
+                evidenceTag = "Surcharge Unilatérale"
+            ),
+            alternativeIds = listOf("kb_rdl", "kb_single_leg_rdl", "kb_glute_bridge"),
+            animationKind = AnimationKind.RDL
+        ),
+        Exercise(
+            id = "kb_suitcase_deadlift",
+            name = "Soulevé de Terre Valise (1 bras)",
+            englishName = "Kettlebell Suitcase Deadlift",
+            pattern = MovementPattern.HIP_HINGE,
+            zones = listOf(BodyZone.BACK_POSTERIOR, BodyZone.CORE, BodyZone.LOWER_BODY),
+            primaryMuscles = listOf("Fessiers", "Ischio-jambiers", "Carré des lombes (QL)"),
+            secondaryMuscles = listOf("Obliques", "Avant-bras / Grip"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = true,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 32,
+            defaultReps = 8,
+            defaultWorkSeconds = 35,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Place la kettlebell à l'extérieur de ton pied (comme une valise).",
+                "Recule les hanches dos parfaitement plat, épaules strictement horizontales."
+            ),
+            executionSteps = listOf(
+                "Soulève la charge d'une seule main sans jamais pencher le buste vers le côté chargé.",
+                "Verrouille les hanches debout, puis repose au sol sous contrôle."
+            ),
+            breathingCue = "Inspire et gaine fort avant de décoller, expire debout.",
+            commonMistakes = listOf(
+                "S'incliner latéralement vers la kettlebell.",
+                "Arrondir le dos en posant la charge."
+            ),
+            scientificRef = ScientificReference(
+                citation = "McGill & Marshall (2012)",
+                journal = "JSCR",
+                finding = "Combine charnière de hanche et anti-flexion latérale intense du carré des lombes et des obliques controlatéraux.",
+                evidenceTag = "Hinge + Core Latéral"
+            ),
+            alternativeIds = listOf("kb_deadlift", "kb_suitcase_carry", "kb_b_stance_rdl"),
+            animationKind = AnimationKind.DEADLIFT
+        ),
+        Exercise(
+            id = "kb_sumo_squat",
+            name = "Sumo Squat Kettlebell",
+            englishName = "Kettlebell Sumo Squat",
+            pattern = MovementPattern.SQUAT,
+            zones = listOf(BodyZone.LOWER_BODY, BodyZone.FULL_BODY),
+            primaryMuscles = listOf("Adducteurs", "Grand fessier", "Quadriceps"),
+            secondaryMuscles = listOf("Core", "Haut du dos"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = false,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 32,
+            defaultReps = 12,
+            defaultWorkSeconds = 40,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Pieds très écartés (~1,5× largeur d'épaules), pointes ouvertes à 35–45°.",
+                "Tiens la kettlebell à deux mains bras tendus entre les cuisses."
+            ),
+            executionSteps = listOf(
+                "Descends verticalement en poussant les genoux dans l'axe des orteils jusqu'à ce que la kettlebell frôle le sol.",
+                "Remonte puissamment en contractant les fessiers et l'intérieur des cuisses."
+            ),
+            breathingCue = "Inspire en descendant, expire en remontant.",
+            commonMistakes = listOf(
+                "Laisser les genoux s'effondrer vers l'intérieur.",
+                "Arrondir le haut du dos."
+            ),
+            scientificRef = ScientificReference(
+                citation = "Contreras et al. (2015) & EMG Stance Width Studies",
+                journal = "JSCR",
+                finding = "L'écartement large augmente nettement le recrutement des adducteurs et du grand fessier tout en soulageant les poignets.",
+                evidenceTag = "Adducteurs & Fessiers"
+            ),
+            alternativeIds = listOf("kb_goblet_squat", "kb_split_squat", "kb_lateral_lunge"),
+            animationKind = AnimationKind.GOBLET_SQUAT
+        ),
+        Exercise(
+            id = "kb_split_squat",
+            name = "Squat Fendu Statique (Split Squat)",
+            englishName = "Kettlebell Split Squat",
+            pattern = MovementPattern.SQUAT,
+            zones = listOf(BodyZone.LOWER_BODY, BodyZone.FULL_BODY),
+            primaryMuscles = listOf("Quadriceps", "Grand fessier", "Moyen fessier"),
+            secondaryMuscles = listOf("Ischio-jambiers", "Core"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = true,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 28,
+            defaultReps = 8,
+            defaultWorkSeconds = 35,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Grand pas fixe en fente (pieds sur deux rails parallèles), kettlebell en Goblet ou côté opposé à la jambe avant."
+            ),
+            executionSteps = listOf(
+                "Descends verticalement jusqu'à frôler le sol avec le genou arrière.",
+                "Remonte en poussant fort sur le pied avant sans bouger les pieds d'emplacement."
+            ),
+            breathingCue = "Inspire à la descente, expire en remontant.",
+            commonMistakes = listOf(
+                "Aligner les deux pieds sur une même ligne (perte d'équilibre).",
+                "Décoller le talon avant."
+            ),
+            scientificRef = ScientificReference(
+                citation = "McCurdy et al. (2010)",
+                journal = "JSCR (24:2291–2298)",
+                finding = "Active fortement le moyen fessier et les quadriceps en appui asymétrique sans nécessiter de banc surélevé.",
+                evidenceTag = "Unilatéral Accessible"
+            ),
+            alternativeIds = listOf("kb_reverse_lunge", "kb_bulgarian_split_squat", "kb_sumo_squat"),
+            animationKind = AnimationKind.REVERSE_LUNGE
+        ),
+        Exercise(
+            id = "kb_lateral_lunge",
+            name = "Fente Latérale Kettlebell",
+            englishName = "Kettlebell Lateral Lunge",
+            pattern = MovementPattern.SQUAT,
+            zones = listOf(BodyZone.LOWER_BODY, BodyZone.CORE, BodyZone.FULL_BODY),
+            primaryMuscles = listOf("Quadriceps", "Adducteurs", "Moyen fessier"),
+            secondaryMuscles = listOf("Grand fessier", "Mobilité de hanche"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = true,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 24,
+            defaultReps = 8,
+            defaultWorkSeconds = 35,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Debout, kettlebell tenue en Goblet contre la poitrine (ou bras tendu devant la hanche)."
+            ),
+            executionSteps = listOf(
+                "Fais un grand pas sur le côté en reculant les hanches et en fléchissant le genou de la jambe d'appui.",
+                "Garde l'autre jambe tendue, pied à plat, puis repousse puissamment pour revenir debout."
+            ),
+            breathingCue = "Inspire sur le pas latéral, expire en revenant au centre.",
+            commonMistakes = listOf(
+                "Laisser le genou dépasser excessivement vers l'intérieur.",
+                "Arrondir le dos."
+            ),
+            scientificRef = ScientificReference(
+                citation = "Meigh et al. (2019) & NSCA Multi-Planar Strength",
+                journal = "BMC Sports Science",
+                finding = "Renforce le plan frontal et la stabilité dynamique hanche-genou, essentiel en prévention des blessures.",
+                evidenceTag = "Plan Frontal & Hanches"
+            ),
+            alternativeIds = listOf("kb_cossack_squat", "kb_sumo_squat", "kb_split_squat"),
+            animationKind = AnimationKind.COSSACK_SQUAT
+        ),
+        Exercise(
+            id = "kb_half_kneeling_press",
+            name = "Développé à Genou (Half-Kneeling Press)",
+            englishName = "Half Kneeling Kettlebell Press",
+            pattern = MovementPattern.PUSH,
+            zones = listOf(BodyZone.UPPER_BODY, BodyZone.CORE, BodyZone.FULL_BODY),
+            primaryMuscles = listOf("Deltoïdes", "Triceps", "Obliques & Core"),
+            secondaryMuscles = listOf("Coiffe des rotateurs", "Grand fessier"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = true,
+            recommendedWeightMinKg = 8,
+            recommendedWeightMaxKg = 20,
+            defaultReps = 6,
+            defaultWorkSeconds = 35,
+            defaultRestSeconds = 90,
+            setupCues = listOf(
+                "Position chevalier : genou du côté chargé au sol (fessier contracté), pied opposé devant à 90°.",
+                "Kettlebell en position Rack propre, poignet droit."
+            ),
+            executionSteps = listOf(
+                "Pousse la kettlebell verticalement au-dessus de l'épaule sans laisser les côtes se soulever.",
+                "Redescends lentement (2–3s) vers la position Rack."
+            ),
+            breathingCue = "Expire en pressant, maintiens les abdos verrouillés.",
+            commonMistakes = listOf(
+                "Cambrer le bas du dos (serre fort le fessier de la jambe au sol).",
+                "Incliner le buste vers le côté opposé."
+            ),
+            scientificRef = ScientificReference(
+                citation = "McGill Spine Stabilization & Shoulder EMG Studies",
+                journal = "JSCR",
+                finding = "La posture à genou bloque automatiquement l'élan des jambes et l'hyper-extension lombaire tout en maximisant le gainage anti-latéral.",
+                evidenceTag = "Press Anti-Cambrure"
+            ),
+            alternativeIds = listOf("kb_overhead_press", "kb_floor_press", "kb_push_press"),
+            heavyFallbackId = "kb_push_press",
+            animationKind = AnimationKind.OVERHEAD_PRESS
+        ),
+        Exercise(
+            id = "kb_crush_grip_press",
+            name = "Développé Serré au Sol (Crush-Grip Press)",
+            englishName = "Kettlebell Crush Grip Floor Press",
+            pattern = MovementPattern.PUSH,
+            zones = listOf(BodyZone.UPPER_BODY, BodyZone.FULL_BODY),
+            primaryMuscles = listOf("Pectoraux", "Triceps"),
+            secondaryMuscles = listOf("Deltoïde antérieur", "Avant-bras"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = false,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 28,
+            defaultReps = 10,
+            defaultWorkSeconds = 40,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Allongé sur le dos, genoux fléchis, tiens la boule de la kettlebell entre tes deux paumes (poignée vers le torse).",
+                "Écrase activement la boule entre tes deux mains pendant toute la série."
+            ),
+            executionSteps = listOf(
+                "Pousse la kettlebell vers le plafond tout en maintenant la pression interne des paumes.",
+                "Redescends lentement (3s) jusqu'à ce que les coudes effleurent le sol."
+            ),
+            breathingCue = "Inspire en descendant, expire en pressant.",
+            commonMistakes = listOf(
+                "Relâcher la pression des mains sur la boule.",
+                "Aller trop vite à la descente."
+            ),
+            scientificRef = ScientificReference(
+                citation = "Schoenfeld et al. (2016) & Adduction Press EMG",
+                journal = "JSCR",
+                finding = "L'adduction isométrique (écraser la boule) augmente l'activation EMG des pectoraux et triceps même avec une charge unique de 12 kg.",
+                evidenceTag = "Pecs & Triceps 12 kg"
+            ),
+            alternativeIds = listOf("kb_floor_press", "kb_halo", "kb_overhead_press"),
+            animationKind = AnimationKind.FLOOR_PRESS
+        ),
+        Exercise(
+            id = "kb_two_hand_row",
+            name = "Rowing Buste Penché (2 mains)",
+            englishName = "Two Hand Kettlebell Bent Over Row",
+            pattern = MovementPattern.PULL,
+            zones = listOf(BodyZone.UPPER_BODY, BodyZone.BACK_POSTERIOR, BodyZone.FULL_BODY),
+            primaryMuscles = listOf("Grand dorsal", "Trapèzes moyens", "Rhomboïdes"),
+            secondaryMuscles = listOf("Biceps", "Érecteurs spinaux"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = false,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 32,
+            defaultReps = 12,
+            defaultWorkSeconds = 40,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Pieds largeur de hanches, charnière de hanche à 45°, saisis la poignée (ou les cornes) à deux mains."
+            ),
+            executionSteps = listOf(
+                "Tire la kettlebell vers le nombril en serrant fort les omoplates l'une contre l'autre (pause 1s en haut).",
+                "Redescends bras tendus sous contrôle en gardant le dos plat."
+            ),
+            breathingCue = "Expire en tirant, inspire en relâchant sous contrôle.",
+            commonMistakes = listOf(
+                "Arrondir le bas du dos.",
+                "Tirer vers le menton en haussant les épaules."
+            ),
+            scientificRef = ScientificReference(
+                citation = "EMG Rowing Studies (2025) & Jay et al. (2011)",
+                journal = "Frontiers in Sports",
+                finding = "Renforce symétriquement les rétracteurs scapulaires et l'endurance isométrique du dos dès les premières semaines.",
+                evidenceTag = "Dos & Posture"
+            ),
+            alternativeIds = listOf("kb_single_arm_row", "kb_pullover", "kb_gorilla_row"),
+            animationKind = AnimationKind.SINGLE_ARM_ROW
+        ),
+        Exercise(
+            id = "kb_pullover",
+            name = "Pullover Kettlebell au Sol",
+            englishName = "Kettlebell Floor Pullover",
+            pattern = MovementPattern.PULL,
+            zones = listOf(BodyZone.UPPER_BODY, BodyZone.BACK_POSTERIOR, BodyZone.CORE),
+            primaryMuscles = listOf("Grand dorsal", "Dentelé antérieur", "Grand droit"),
+            secondaryMuscles = listOf("Triceps (chef long)", "Pectoraux"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = false,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 24,
+            defaultReps = 10,
+            defaultWorkSeconds = 40,
+            defaultRestSeconds = 75,
+            setupCues = listOf(
+                "Allongé sur le dos, genoux fléchis, bas du dos plaqué au sol.",
+                "Tiens la kettlebell par les cornes bras quasi tendus au-dessus de la poitrine."
+            ),
+            executionSteps = listOf(
+                "Abaisse lentement la kettlebell derrière ta tête en gardant les côtes abaissées et les lombaires collées au sol.",
+                "Ramène puissamment la charge au-dessus de la poitrine en contractant les dorsaux et les abdos."
+            ),
+            breathingCue = "Inspire en descendant derrière la tête, expire fort en ramenant devant.",
+            commonMistakes = listOf(
+                "Décoller le bas du dos du tapis quand les bras partent derrière.",
+                "Plier excessivement les coudes."
+            ),
+            scientificRef = ScientificReference(
+                citation = "NSCA Pullover Biomechanics & McGill Anti-Extension",
+                journal = "JSCR",
+                finding = "Cible simultanément l'extension d'épaule (grand dorsal) et le gainage anti-extension du tronc — un indispensable en 1 kettlebell.",
+                evidenceTag = "Dorsaux + Anti-Extension"
+            ),
+            alternativeIds = listOf("kb_two_hand_row", "kb_single_arm_row", "kb_dead_bug"),
+            animationKind = AnimationKind.DEAD_BUG
+        ),
+        Exercise(
+            id = "kb_slingshot",
+            name = "Slingshot (Tour de Taille Dynamique)",
+            englishName = "Kettlebell Slingshot Around the World",
+            pattern = MovementPattern.CARRY_CORE,
+            zones = listOf(BodyZone.CORE, BodyZone.FULL_BODY, BodyZone.UPPER_BODY),
+            primaryMuscles = listOf("Obliques", "Transverse", "Avant-bras / Grip"),
+            secondaryMuscles = listOf("Fessiers", "Épaules"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = false,
+            recommendedWeightMinKg = 12,
+            recommendedWeightMaxKg = 24,
+            defaultReps = 12,
+            defaultWorkSeconds = 40,
+            defaultRestSeconds = 60,
+            setupCues = listOf(
+                "Debout pieds largeur d'épaules, fessiers et abdos serrés comme une statue."
+            ),
+            executionSteps = listOf(
+                "Fais passer la kettlebell autour de tes hanches en changeant de main devant puis derrière le dos.",
+                "Résiste à toute oscillation du buste ; change de sens à mi-série."
+            ),
+            breathingCue = "Respiration régulière derrière un gainage continu.",
+            commonMistakes = listOf(
+                "Laisser les hanches tourner ou se déhancher avec la kettlebell."
+            ),
+            scientificRef = ScientificReference(
+                citation = "McGill Core Anti-Rotation & Grip Irradiation",
+                journal = "JSCR",
+                finding = "Crée une perturbation rotative à 360° exigeant une stabilisation permanente du tronc et un renforcement profond du grip.",
+                evidenceTag = "Anti-Rotation 360°"
+            ),
+            alternativeIds = listOf("kb_suitcase_carry", "kb_plank_pull_through", "kb_kneeling_chop"),
+            animationKind = AnimationKind.SUITCASE_CARRY
+        ),
+        Exercise(
+            id = "kb_kneeling_chop",
+            name = "Rotation Diagonale à Genou (Chop)",
+            englishName = "Half Kneeling Kettlebell Chop",
+            pattern = MovementPattern.CARRY_CORE,
+            zones = listOf(BodyZone.CORE, BodyZone.UPPER_BODY),
+            primaryMuscles = listOf("Obliques internes & externes", "Transverse"),
+            secondaryMuscles = listOf("Deltoïdes", "Fessiers"),
+            minLevel = FitnessLevel.BEGINNER,
+            isUnilateral = true,
+            recommendedWeightMinKg = 8,
+            recommendedWeightMaxKg = 20,
+            defaultReps = 8,
+            defaultWorkSeconds = 35,
+            defaultRestSeconds = 60,
+            setupCues = listOf(
+                "En position chevalier (1 genou au sol), tiens la kettlebell à deux mains par les cornes."
+            ),
+            executionSteps = listOf(
+                "Amène la kettlebell en diagonale de la hanche basse vers l'épaule opposée haute en gardant le bassin totalement fixe.",
+                "Redescends lentement en résistant à la rotation."
+            ),
+            breathingCue = "Expire sur la montée diagonale, inspire au retour contrôlé.",
+            commonMistakes = listOf(
+                "Tourner le genou avant ou basculer les hanches."
+            ),
+            scientificRef = ScientificReference(
+                citation = "Andersen et al. (2016) & McGill Rotational Control",
+                journal = "JSCR",
+                finding = "Renforce les chaînes obliques croisées avec un bassin stabilisé, protégeant la colonne sur les mouvements asymétriques.",
+                evidenceTag = "Obliques & Stabilité"
+            ),
+            alternativeIds = listOf("kb_slingshot", "kb_dead_bug", "kb_plank_pull_through"),
+            animationKind = AnimationKind.HALO
         )
     )
 

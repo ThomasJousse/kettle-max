@@ -266,6 +266,9 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    private var lastGeneratedExerciseIds: Set<String> = emptySet()
+    private var generationCounter: Int = 1
+
     fun openGeneratedWorkout(
         weightKg: Double,
         level: FitnessLevel,
@@ -278,21 +281,45 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
         twoBlockOverride: Boolean? = null
     ) {
         val prof = userProfile.value ?: UserProfile()
-        setPreviewBasePlan(
-            WorkoutGeneratorEngine.generateCustomWorkout(
-                weightKg = weightKg,
-                level = level,
-                zones = zones,
-                duration = duration,
-                format = format,
-                includeWarmup = includeWarmup,
-                includeCooldown = includeCooldown,
-                seed = seed,
-                adjustableMode = prof.adjustableKbMode,
-                plateInventory = prof.plateInventory,
-                twoBlockMode = twoBlockOverride ?: prof.twoBlockModeEnabled
-            )
+        val effectiveSeed = (seed * 31) + generationCounter++ + (System.currentTimeMillis() and 0xFFFF).toInt()
+        val generated = WorkoutGeneratorEngine.generateCustomWorkout(
+            weightKg = weightKg,
+            level = level,
+            zones = zones,
+            duration = duration,
+            format = format,
+            includeWarmup = includeWarmup,
+            includeCooldown = includeCooldown,
+            seed = effectiveSeed,
+            adjustableMode = prof.adjustableKbMode,
+            plateInventory = prof.plateInventory,
+            twoBlockMode = twoBlockOverride ?: prof.twoBlockModeEnabled,
+            recentExerciseIds = lastGeneratedExerciseIds
         )
+        lastGeneratedExerciseIds = generated.mainSteps.filterNot { it.isPlateChangeStep }.map { it.exerciseId }.toSet()
+        setPreviewBasePlan(generated)
+    }
+
+    fun rerollPreviewWorkout() {
+        val current = previewBasePlan ?: _previewPlan.value ?: return
+        val prof = userProfile.value ?: UserProfile()
+        val effectiveSeed = generationCounter++ * 97 + (System.currentTimeMillis() and 0xFFFF).toInt()
+        val regenerated = WorkoutGeneratorEngine.generateCustomWorkout(
+            weightKg = current.weightKg,
+            level = current.level,
+            zones = current.zones.toSet(),
+            duration = WorkoutDuration.fromMinutes(current.durationMinutes),
+            format = current.format,
+            includeWarmup = current.includeWarmup,
+            includeCooldown = current.includeCooldown,
+            seed = effectiveSeed,
+            adjustableMode = prof.adjustableKbMode,
+            plateInventory = prof.plateInventory,
+            twoBlockMode = prof.twoBlockModeEnabled,
+            recentExerciseIds = current.mainSteps.filterNot { it.isPlateChangeStep }.map { it.exerciseId }.toSet()
+        )
+        lastGeneratedExerciseIds = regenerated.mainSteps.filterNot { it.isPlateChangeStep }.map { it.exerciseId }.toSet()
+        setPreviewBasePlan(regenerated)
     }
 
     fun openFreshZonesWorkout() {

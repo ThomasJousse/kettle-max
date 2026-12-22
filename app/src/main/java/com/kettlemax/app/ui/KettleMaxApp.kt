@@ -374,6 +374,7 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                             onToggleWarmup = { vm.togglePreviewWarmup() },
                             onToggleCooldown = { vm.togglePreviewCooldown() },
                             onToggleFavorite = { vm.toggleFavoritePreview() },
+                            onRerollWorkout = { vm.rerollPreviewWorkout() },
                             onSwapExercise = { idx, newId -> vm.swapExerciseInPreview(idx, newId) },
                             onOpenExerciseDetail = { exId -> navController.navigate("exercise/$exId") },
                             onStartWorkout = { navController.navigate(Routes.WORKOUT_PLAYER) }

@@ -324,4 +324,35 @@ class KettleMaxEngineTest {
             assertTrue(mode.eccentricSec >= 2)
         }
     }
+
+    @Test
+    fun workoutGenerator_variesExercisesAcrossConsecutiveGenerationsForBeginners() {
+        assertTrue("Expected at least 36 main exercises", ExerciseCatalog.mainExercises.size >= 36)
+        val first = WorkoutGeneratorEngine.generateCustomWorkout(
+            weightKg = 12.0,
+            level = FitnessLevel.BEGINNER,
+            zones = setOf(BodyZone.FULL_BODY),
+            duration = WorkoutDuration.MIN_20,
+            format = WorkoutFormat.SETS_REPS,
+            seed = 1
+        )
+        val firstIds = first.mainSteps.map { it.exerciseId }.toSet()
+
+        val second = WorkoutGeneratorEngine.generateCustomWorkout(
+            weightKg = 12.0,
+            level = FitnessLevel.BEGINNER,
+            zones = setOf(BodyZone.FULL_BODY),
+            duration = WorkoutDuration.MIN_20,
+            format = WorkoutFormat.SETS_REPS,
+            seed = 2,
+            recentExerciseIds = firstIds
+        )
+        val secondIds = second.mainSteps.map { it.exerciseId }.toSet()
+
+        val overlap = firstIds.intersect(secondIds)
+        assertTrue(
+            "Expected minimal overlap between consecutive Beginner Full Body workouts, got overlap=$overlap",
+            overlap.size <= 1
+        )
+    }
 }

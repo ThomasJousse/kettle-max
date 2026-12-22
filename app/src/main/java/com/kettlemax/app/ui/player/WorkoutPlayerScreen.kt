@@ -245,7 +245,7 @@ fun WorkoutPlayerScreen(
                     audioCoach.announceSideSwitch(nextBlock.sideLabel)
                 } else {
                     val hint = if (nextBlock.step.isTimed) "${nextBlock.step.workSeconds ?: 35} secondes" else "${nextBlock.step.reps} répétitions"
-                    audioCoach.announceExerciseStart(nextEx.name, nextBlock.sideLabel, hint)
+                    audioCoach.announceExerciseStart(nextEx.name, nextBlock.sideLabel, hint, exerciseId = nextEx.id)
                 }
             }
         }
@@ -259,7 +259,7 @@ fun WorkoutPlayerScreen(
         } else if (blk.restAfterSeconds > 0 && !blocks[currentIndex + 1].step.isPlateChangeStep) {
             playerState = PlayerState.REST
             val nextEx = ExerciseCatalog.findById(blocks[currentIndex + 1].step.exerciseId)
-            audioCoach.announceRest(blk.restAfterSeconds, nextEx.name)
+            audioCoach.announceRest(blk.restAfterSeconds, nextEx.name, nextExerciseId = nextEx.id)
         } else {
             moveToNextBlock()
         }
@@ -280,7 +280,7 @@ fun WorkoutPlayerScreen(
                 }
                 HardwareControlAction.TOGGLE_PAUSE -> {
                     isPaused = !isPaused
-                    audioCoach.speak(if (isPaused) "Pause" else "Reprise")
+                    if (isPaused) audioCoach.announcePause() else audioCoach.announceResume()
                 }
             }
         }
@@ -299,7 +299,7 @@ fun WorkoutPlayerScreen(
 
             // Eccentric lowering phase (Inhale)
             liveTempoCue = "Rep $rep/$liveReps · INSPIRE — Descends (${selectedTempo.eccentricSec}s)"
-            audioCoach.speak("Rep $rep. Descends.", flush = true)
+            audioCoach.announceTempoPhase("down")
             for (sec in selectedTempo.eccentricSec downTo 1) {
                 if (isPaused || selectedTempo == TempoMode.NORMAL) break
                 liveTempoCue = "Rep $rep/$liveReps · INSPIRE — Descends ($sec)"
@@ -310,15 +310,14 @@ fun WorkoutPlayerScreen(
             // Isometric pause phase (Bracing)
             if (selectedTempo.pauseSec > 0 && !isPaused && selectedTempo != TempoMode.NORMAL) {
                 liveTempoCue = "Rep $rep/$liveReps · GAINE — Pause (${selectedTempo.pauseSec}s)"
-                audioCoach.speak("Pause.", flush = true)
+                audioCoach.announceTempoPhase("hold")
                 delay(selectedTempo.pauseSec * 1000L)
             }
 
             // Concentric explosive push phase (Exhale)
             if (!isPaused && selectedTempo != TempoMode.NORMAL) {
                 liveTempoCue = "Rep $rep/$liveReps · EXPIRE — Pousse !"
-                audioCoach.playStartBell()
-                audioCoach.speak("Pousse !", flush = true)
+                audioCoach.announceTempoPhase("push")
                 delay(selectedTempo.concentricSec * 1000L + 600L)
             }
         }
@@ -329,9 +328,9 @@ fun WorkoutPlayerScreen(
     LaunchedEffect(Unit) {
         delay(350)
         val first = blocks.firstOrNull()
-        if (first != null) {
+        if (first != null && !first.step.isPlateChangeStep) {
             val ex = ExerciseCatalog.findById(first.step.exerciseId)
-            audioCoach.announceExerciseStart(ex.name, first.sideLabel)
+            audioCoach.announceExerciseStart(ex.name, first.sideLabel, exerciseId = ex.id)
         }
     }
 
@@ -359,7 +358,7 @@ fun WorkoutPlayerScreen(
             if (remainingSeconds in 1..3) {
                 audioCoach.playCountdownTick()
             } else if (playerState == PlayerState.WORK && remainingSeconds == (currentBlock?.step?.workSeconds ?: 0) / 2 && remainingSeconds >= 10) {
-                audioCoach.speak("Mi-temps !")
+                audioCoach.announceHalfway()
             }
             if (remainingSeconds <= 0) {
                 if (isPlateChangeBlock) {

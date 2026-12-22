@@ -152,8 +152,7 @@ fun PostureMirrorScreen(
         val executor = ContextCompat.getMainExecutor(context)
         phase = MirrorPhase.RECORDING
         recordSecondsLeft = 10
-        coach.playStartBell()
-        coach.speak("Enregistrement, c'est parti !")
+        coach.announceRecStart()
 
         activeRecording = vc.output
             .prepareRecording(context, outputOptions)
@@ -162,8 +161,7 @@ fun PostureMirrorScreen(
                     activeRecording = null
                     if (!event.hasError() && videoFile.exists() && videoFile.length() > 0L) {
                         phase = MirrorPhase.REVIEW_PLAYBACK
-                        coach.playRestBell()
-                        coach.speak("Analyse au ralenti prête.")
+                        coach.announceRecDone()
                     } else {
                         phase = MirrorPhase.LIVE_PREVIEW
                     }
@@ -176,8 +174,7 @@ fun PostureMirrorScreen(
         if (phase == MirrorPhase.COUNTDOWN) {
             countdownSec = 3
             while (countdownSec > 0 && phase == MirrorPhase.COUNTDOWN) {
-                coach.playCountdownTick()
-                coach.speak("$countdownSec")
+                coach.announceCountdownNumber(countdownSec)
                 delay(1000L)
                 countdownSec -= 1
             }

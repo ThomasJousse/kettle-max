@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
@@ -81,6 +82,7 @@ fun WorkoutPreviewScreen(
     onToggleWarmup: () -> Unit,
     onToggleCooldown: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onRerollWorkout: () -> Unit = {},
     onSwapExercise: (Int, String) -> Unit,
     onOpenExerciseDetail: (String) -> Unit,
     onStartWorkout: () -> Unit
@@ -98,6 +100,15 @@ fun WorkoutPreviewScreen(
                     }
                 },
                 actions = {
+                    if (plan.programId == null) {
+                        IconButton(onClick = onRerollWorkout) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Re-mélanger la séance",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
                             imageVector = if (plan.isFavorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,

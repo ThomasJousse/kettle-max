@@ -368,9 +368,9 @@ fun SettingsScreen(
                         )
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text("Voix française du coach (Neurale HD)", style = MaterialTheme.typography.labelLarge)
+                    Text("Voix du coach (Studio Neurale FR intégrée)", style = MaterialTheme.typography.labelLarge)
                     Text(
-                        text = "Sélectionne une voix ci-dessous pour l'écouter instantanément dans ton casque.",
+                        text = "Voix Studio 100 % hors-ligne embarquées dans l'app — touche une voix pour l'écouter en direct.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -378,27 +378,21 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        FilterChip(
-                            selected = profile.preferredVoiceName == null,
-                            onClick = {
-                                onUpdateVoiceProfile(null, profile.speechRate)
-                                testCoach.updateVoiceSelection(null, profile.speechRate)
-                                testCoach.speak("Voix automatique haute qualité activée. On attaque les swings !")
-                            },
-                            label = { Text("Auto (Meilleure HD)") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        val currentVoiceId = profile.preferredVoiceName ?: WorkoutAudioCoach.STUDIO_MALE_ID
+                        val voiceList = availableVoices.ifEmpty {
+                            listOf(
+                                FrenchVoiceOption(WorkoutAudioCoach.STUDIO_MALE_ID, "Coach Homme · Studio Neurale (Recommandé)", 1000, false),
+                                FrenchVoiceOption(WorkoutAudioCoach.STUDIO_FEMALE_ID, "Coach Femme · Studio Neurale (Hors-ligne)", 999, false)
                             )
-                        )
-                        availableVoices.take(8).forEach { v ->
-                            val isSelected = profile.preferredVoiceName == v.id
+                        }
+                        voiceList.forEach { v ->
+                            val isSelected = currentVoiceId == v.id
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
                                     onUpdateVoiceProfile(v.id, profile.speechRate)
                                     testCoach.updateVoiceSelection(v.id, profile.speechRate)
-                                    testCoach.speak("Kettle Max prêt ! Bras gauche, dix répétitions, c'est parti.")
+                                    testCoach.announceSample()
                                 },
                                 label = { Text(v.label) },
                                 colors = FilterChipDefaults.filterChipColors(
@@ -422,7 +416,7 @@ fun SettingsScreen(
                                 onClick = {
                                     onUpdateVoiceProfile(profile.preferredVoiceName, rate)
                                     testCoach.updateVoiceSelection(profile.preferredVoiceName, rate)
-                                    testCoach.speak("Repos soixante secondes. Respire bien.")
+                                    testCoach.announceSample()
                                 },
                                 label = { Text(label) },
                                 colors = FilterChipDefaults.filterChipColors(
@@ -443,22 +437,21 @@ fun SettingsScreen(
                                 testCoach.beepsEnabled = true
                                 testCoach.shokzModeEnabled = profile.shokzAudioMode
                                 testCoach.updateVoiceSelection(profile.preferredVoiceName, profile.speechRate)
-                                testCoach.playStartBell()
-                                testCoach.speak("Kettle Max prêt ! Bras gauche, dix répétitions, c'est parti.")
+                                testCoach.announceSample()
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text("Tester")
+                            Text("Écouter le coach")
                         }
                         OutlinedButton(
                             onClick = { WorkoutAudioCoach.openSystemTtsSettings(context) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Packs voix HD")
+                            Text("Voix Android")
                         }
                     }
                 }

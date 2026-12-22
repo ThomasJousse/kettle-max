@@ -88,7 +88,8 @@ object WorkoutGeneratorEngine {
         seed: Int = 0,
         adjustableMode: Boolean = false,
         plateInventory: PlateInventory = PlateInventory.BASE_ONLY,
-        twoBlockMode: Boolean = false
+        twoBlockMode: Boolean = false,
+        recentExerciseIds: Set<String> = emptySet()
     ): WorkoutPlan {
         val effectiveZones = if (zones.isEmpty()) setOf(BodyZone.FULL_BODY) else zones
         val isFullBody = BodyZone.FULL_BODY in effectiveZones
@@ -111,7 +112,8 @@ object WorkoutGeneratorEngine {
             isFullBody = isFullBody,
             targetCount = exerciseCount,
             format = format,
-            seed = seed
+            seed = seed,
+            recentExerciseIds = recentExerciseIds
         )
 
         val (mainSteps, secondaryWeight) = buildAdaptedMainSteps(
@@ -271,19 +273,22 @@ object WorkoutGeneratorEngine {
         isFullBody: Boolean,
         targetCount: Int,
         format: WorkoutFormat,
-        seed: Int
+        seed: Int,
+        recentExerciseIds: Set<String> = emptySet()
     ): List<Exercise> {
         val chosen = mutableListOf<Exercise>()
+        val rng = kotlin.random.Random(seed * 7919 + targetCount * 31 + format.ordinal * 17)
+
+        // Rotate Full-Body pattern templates so workouts genuinely vary between Hinge/Ballistic, Squat/Unilateral, Push/Pull/Core!
+        val fullBodyTemplates = listOf(
+            listOf(MovementPattern.BALLISTIC, MovementPattern.SQUAT, MovementPattern.PUSH, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.HIP_HINGE),
+            listOf(MovementPattern.HIP_HINGE, MovementPattern.PUSH, MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.CARRY_CORE, MovementPattern.BALLISTIC),
+            listOf(MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.HIP_HINGE, MovementPattern.PUSH, MovementPattern.CARRY_CORE, MovementPattern.BALLISTIC),
+            listOf(MovementPattern.BALLISTIC, MovementPattern.PUSH, MovementPattern.CARRY_CORE, MovementPattern.SQUAT, MovementPattern.PULL, MovementPattern.HIP_HINGE)
+        )
 
         val desiredPatterns = when {
-            isFullBody -> listOf(
-                MovementPattern.BALLISTIC,
-                MovementPattern.SQUAT,
-                MovementPattern.PUSH,
-                MovementPattern.PULL,
-                MovementPattern.CARRY_CORE,
-                MovementPattern.HIP_HINGE
-            )
+            isFullBody -> fullBodyTemplates[Math.floorMod(seed, fullBodyTemplates.size)]
             BodyZone.UPPER_BODY in zones && zones.size == 1 -> listOf(
                 MovementPattern.PUSH,
                 MovementPattern.PULL,
@@ -301,8 +306,8 @@ object WorkoutGeneratorEngine {
                 MovementPattern.CARRY_CORE
             )
             BodyZone.BACK_POSTERIOR in zones && zones.size == 1 -> listOf(
-                MovementPattern.BALLISTIC,
                 MovementPattern.HIP_HINGE,
+                MovementPattern.BALLISTIC,
                 MovementPattern.PULL,
                 MovementPattern.CARRY_CORE,
                 MovementPattern.PULL,
@@ -316,14 +321,7 @@ object WorkoutGeneratorEngine {
                 MovementPattern.PUSH,
                 MovementPattern.SQUAT
             )
-            else -> listOf(
-                MovementPattern.BALLISTIC,
-                MovementPattern.SQUAT,
-                MovementPattern.PUSH,
-                MovementPattern.PULL,
-                MovementPattern.CARRY_CORE,
-                MovementPattern.HIP_HINGE
-            )
+            else -> fullBodyTemplates[Math.floorMod(seed, fullBodyTemplates.size)]
         }
 
         val zoneMatchedPool = if (isFullBody) {
@@ -333,37 +331,40 @@ object WorkoutGeneratorEngine {
             if (matching.size >= targetCount) matching else pool
         }
 
-        val prioritizedPool = if (format == WorkoutFormat.COMPLEX) {
-            zoneMatchedPool.sortedByDescending { ex ->
-                ex.id in setOf(
-                    "kb_clean", "kb_overhead_press", "kb_push_press",
-                    "kb_rack_squat", "kb_goblet_squat", "kb_swing_one_arm",
-                    "kb_swing_two_hand", "kb_single_arm_row", "kb_snatch", "kb_high_pull"
-                )
+        val complexPreferred = setOf(
+            "kb_clean", "kb_overhead_press", "kb_push_press",
+            "kb_rack_squat", "kb_goblet_squat", "kb_swing_one_arm",
+            "kb_swing_two_hand", "kb_single_arm_row", "kb_snatch", "kb_high_pull"
+        )
+
+        fun pickCandidate(candidates: List<Exercise>): Exercise? {
+            if (candidates.isEmpty()) return null
+            // Strongly prefer exercises NOT used in recent workouts, then shuffle deterministically with seed
+            val fresh = candidates.filter { it.id !in recentExerciseIds }
+            val poolToPick = if (fresh.isNotEmpty()) fresh else candidates
+            val ordered = if (format == WorkoutFormat.COMPLEX) {
+                val flow = poolToPick.filter { it.id in complexPreferred }
+                if (flow.isNotEmpty()) flow else poolToPick
+            } else {
+                poolToPick
             }
-        } else {
-            zoneMatchedPool
+            return ordered.shuffled(rng).firstOrNull()
         }
 
-        for ((idx, pattern) in desiredPatterns.withIndex()) {
+        for (pattern in desiredPatterns) {
             if (chosen.size >= targetCount) break
-            val candidates = prioritizedPool.filter { ex ->
+            val candidates = zoneMatchedPool.filter { ex ->
                 ex.pattern == pattern && ex.id !in chosen.map { it.id }
             }
-            if (candidates.isNotEmpty()) {
-                val pickIndex = (seed + idx) % candidates.size
-                chosen.add(candidates[pickIndex])
-            }
+            pickCandidate(candidates)?.let { chosen.add(it) }
         }
 
         if (chosen.size < targetCount) {
-            val remaining = prioritizedPool.filter { ex -> ex.id !in chosen.map { it.id } }
-            for ((idx, _) in remaining.withIndex()) {
+            val remaining = zoneMatchedPool.filter { ex -> ex.id !in chosen.map { it.id } }.shuffled(rng)
+            val freshRem = remaining.filter { it.id !in recentExerciseIds } + remaining.filter { it.id in recentExerciseIds }
+            for (ex in freshRem) {
                 if (chosen.size >= targetCount) break
-                val rotated = remaining[(seed + idx) % remaining.size]
-                if (rotated.id !in chosen.map { it.id }) {
-                    chosen.add(rotated)
-                }
+                if (ex.id !in chosen.map { it.id }) chosen.add(ex)
             }
         }
 
