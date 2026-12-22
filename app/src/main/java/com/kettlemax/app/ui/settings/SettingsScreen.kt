@@ -45,14 +45,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kettlemax.app.BuildConfig
+import com.kettlemax.app.audio.FrenchVoiceOption
 import com.kettlemax.app.audio.WorkoutAudioCoach
 import com.kettlemax.app.data.update.ReleaseInfo
 import com.kettlemax.app.data.update.UpdateUiState
@@ -77,6 +81,7 @@ fun SettingsScreen(
     onUpdateLevel: (FitnessLevel) -> Unit,
     onUpdateDarkTheme: (Boolean) -> Unit,
     onUpdateAudio: (Boolean, Boolean) -> Unit,
+    onUpdateVoiceProfile: (String?, Float) -> Unit,
     onUpdateShokz: (Boolean, Boolean) -> Unit,
     onUpdateReminders: (Boolean, Int, Int, List<Int>) -> Unit,
     onExportJson: suspend () -> String,
@@ -86,8 +91,22 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var availableVoices by remember { mutableStateOf<List<FrenchVoiceOption>>(emptyList()) }
+    var activeAutoVoiceId by remember { mutableStateOf<String?>(null) }
+
     val testCoach = remember {
-        WorkoutAudioCoach(context, voiceEnabled = true, beepsEnabled = true)
+        WorkoutAudioCoach(
+            context = context,
+            voiceEnabled = true,
+            beepsEnabled = true,
+            shokzModeEnabled = profile.shokzAudioMode,
+            preferredVoiceName = profile.preferredVoiceName,
+            speechRate = profile.speechRate,
+            onVoicesLoaded = { voices, activeId ->
+                availableVoices = voices
+                activeAutoVoiceId = activeId
+            }
+        )
     }
     DisposableEffect(Unit) {
         onDispose { testCoach.release() }
@@ -348,19 +367,99 @@ fun SettingsScreen(
                             onCheckedChange = { onUpdateAudio(profile.voiceCoachEnabled, it) }
                         )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            testCoach.voiceEnabled = true
-                            testCoach.beepsEnabled = true
-                            testCoach.shokzModeEnabled = profile.shokzAudioMode
-                            testCoach.playStartBell()
-                            testCoach.speak("Kettle Max prêt ! Bras gauche, 10 répétitions. C'est parti.")
-                        },
-                        shape = RoundedCornerShape(10.dp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Voix française du coach (Neurale HD)", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "Sélectionne une voix ci-dessous pour l'écouter instantanément dans ton casque.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text("Tester le coach vocal")
+                        FilterChip(
+                            selected = profile.preferredVoiceName == null,
+                            onClick = {
+                                onUpdateVoiceProfile(null, profile.speechRate)
+                                testCoach.updateVoiceSelection(null, profile.speechRate)
+                                testCoach.speak("Voix automatique haute qualité activée. On attaque les swings !")
+                            },
+                            label = { Text("Auto (Meilleure HD)") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                        availableVoices.take(8).forEach { v ->
+                            val isSelected = profile.preferredVoiceName == v.id
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    onUpdateVoiceProfile(v.id, profile.speechRate)
+                                    testCoach.updateVoiceSelection(v.id, profile.speechRate)
+                                    testCoach.speak("Kettle Max prêt ! Bras gauche, dix répétitions, c'est parti.")
+                                },
+                                label = { Text(v.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    Text("Cadence de parole", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "Posé (0,90×)" to 0.90f,
+                            "Naturel (0,98×)" to 0.98f,
+                            "Dynamique (1,08×)" to 1.08f
+                        ).forEach { (label, rate) ->
+                            val selected = kotlin.math.abs(profile.speechRate - rate) < 0.03f
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    onUpdateVoiceProfile(profile.preferredVoiceName, rate)
+                                    testCoach.updateVoiceSelection(profile.preferredVoiceName, rate)
+                                    testCoach.speak("Repos soixante secondes. Respire bien.")
+                                },
+                                label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                testCoach.voiceEnabled = true
+                                testCoach.beepsEnabled = true
+                                testCoach.shokzModeEnabled = profile.shokzAudioMode
+                                testCoach.updateVoiceSelection(profile.preferredVoiceName, profile.speechRate)
+                                testCoach.playStartBell()
+                                testCoach.speak("Kettle Max prêt ! Bras gauche, dix répétitions, c'est parti.")
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Tester")
+                        }
+                        OutlinedButton(
+                            onClick = { WorkoutAudioCoach.openSystemTtsSettings(context) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Packs voix HD")
+                        }
                     }
                 }
             }

@@ -88,6 +88,8 @@ private enum class MirrorPhase {
 fun PostureMirrorScreen(
     exerciseId: String,
     shokzAudioMode: Boolean,
+    preferredVoiceName: String? = null,
+    speechRate: Float = 0.98f,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -112,7 +114,14 @@ fun PostureMirrorScreen(
     }
 
     val coach = remember {
-        WorkoutAudioCoach(context, voiceEnabled = true, beepsEnabled = true, shokzModeEnabled = shokzAudioMode)
+        WorkoutAudioCoach(
+            context = context,
+            voiceEnabled = true,
+            beepsEnabled = true,
+            shokzModeEnabled = shokzAudioMode,
+            preferredVoiceName = preferredVoiceName,
+            speechRate = speechRate
+        )
     }
     val tempDir = remember { File(context.cacheDir, "mirror_temp").apply { mkdirs() } }
     val videoFile = remember { File(tempDir, "posture_check.mp4") }

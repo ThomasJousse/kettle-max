@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -37,6 +38,8 @@ class UserPreferencesRepository(private val context: Context) {
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val VOICE_COACH = booleanPreferencesKey("voice_coach")
         val BEEPS = booleanPreferencesKey("beeps")
+        val PREFERRED_VOICE = stringPreferencesKey("preferred_voice_name")
+        val SPEECH_RATE = floatPreferencesKey("speech_rate")
         val SHOKZ_AUDIO = booleanPreferencesKey("shokz_audio")
         val SHOKZ_VOLUME_CTRL = booleanPreferencesKey("shokz_volume_ctrl")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
@@ -68,6 +71,8 @@ class UserPreferencesRepository(private val context: Context) {
             darkTheme = prefs[Keys.DARK_THEME] ?: true,
             voiceCoachEnabled = prefs[Keys.VOICE_COACH] ?: true,
             beepsEnabled = prefs[Keys.BEEPS] ?: true,
+            preferredVoiceName = prefs[Keys.PREFERRED_VOICE]?.takeIf { it.isNotBlank() },
+            speechRate = prefs[Keys.SPEECH_RATE] ?: 0.98f,
             shokzAudioMode = prefs[Keys.SHOKZ_AUDIO] ?: true,
             shokzVolumeButtonControl = prefs[Keys.SHOKZ_VOLUME_CTRL] ?: true,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: false,
@@ -95,6 +100,8 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.DARK_THEME] = profile.darkTheme
             prefs[Keys.VOICE_COACH] = profile.voiceCoachEnabled
             prefs[Keys.BEEPS] = profile.beepsEnabled
+            prefs[Keys.PREFERRED_VOICE] = profile.preferredVoiceName.orEmpty()
+            prefs[Keys.SPEECH_RATE] = profile.speechRate
             prefs[Keys.SHOKZ_AUDIO] = profile.shokzAudioMode
             prefs[Keys.SHOKZ_VOLUME_CTRL] = profile.shokzVolumeButtonControl
             prefs[Keys.REMINDERS_ENABLED] = profile.remindersEnabled

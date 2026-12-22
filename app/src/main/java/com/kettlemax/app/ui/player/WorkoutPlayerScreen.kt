@@ -98,6 +98,8 @@ fun WorkoutPlayerScreen(
     plateInventory: PlateInventory,
     initialVoiceEnabled: Boolean,
     initialBeepsEnabled: Boolean,
+    preferredVoiceName: String?,
+    speechRate: Float,
     shokzAudioMode: Boolean,
     shokzVolumeControl: Boolean,
     onExit: () -> Unit,
@@ -129,7 +131,9 @@ fun WorkoutPlayerScreen(
             context = context,
             voiceEnabled = initialVoiceEnabled,
             beepsEnabled = initialBeepsEnabled,
-            shokzModeEnabled = shokzAudioMode
+            shokzModeEnabled = shokzAudioMode,
+            preferredVoiceName = preferredVoiceName,
+            speechRate = speechRate
         )
     }
     val musicController = remember { MediaMusicController(context) }

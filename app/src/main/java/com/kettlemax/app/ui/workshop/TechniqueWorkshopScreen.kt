@@ -65,6 +65,8 @@ import kotlinx.coroutines.delay
 fun TechniqueWorkshopScreen(
     initialDrillId: String?,
     shokzAudioMode: Boolean,
+    preferredVoiceName: String? = null,
+    speechRate: Float = 0.98f,
     onBack: () -> Unit,
     onOpenMirror: (String) -> Unit
 ) {
@@ -159,6 +161,8 @@ fun TechniqueWorkshopScreen(
         GuidedDrillPlayer(
             drill = activeDrill!!,
             shokzAudioMode = shokzAudioMode,
+            preferredVoiceName = preferredVoiceName,
+            speechRate = speechRate,
             onBack = {
                 if (initialDrillId != null) onBack() else activeDrill = null
             },
@@ -172,6 +176,8 @@ fun TechniqueWorkshopScreen(
 private fun GuidedDrillPlayer(
     drill: TechniqueDrill,
     shokzAudioMode: Boolean,
+    preferredVoiceName: String?,
+    speechRate: Float,
     onBack: () -> Unit,
     onOpenMirror: () -> Unit
 ) {
@@ -186,7 +192,14 @@ private fun GuidedDrillPlayer(
     }
 
     val coach = remember {
-        WorkoutAudioCoach(context, voiceEnabled = true, beepsEnabled = true, shokzModeEnabled = shokzAudioMode)
+        WorkoutAudioCoach(
+            context = context,
+            voiceEnabled = true,
+            beepsEnabled = true,
+            shokzModeEnabled = shokzAudioMode,
+            preferredVoiceName = preferredVoiceName,
+            speechRate = speechRate
+        )
     }
     DisposableEffect(Unit) {
         onDispose { coach.release() }

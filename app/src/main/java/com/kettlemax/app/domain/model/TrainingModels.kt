@@ -376,6 +376,8 @@ data class UserProfile(
     val darkTheme: Boolean = true,
     val voiceCoachEnabled: Boolean = true,
     val beepsEnabled: Boolean = true,
+    val preferredVoiceName: String? = null,
+    val speechRate: Float = 0.98f,
     val shokzAudioMode: Boolean = true,
     val shokzVolumeButtonControl: Boolean = true,
     val remindersEnabled: Boolean = false,

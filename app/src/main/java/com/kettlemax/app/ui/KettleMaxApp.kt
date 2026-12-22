@@ -261,6 +261,7 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                         onUpdateLevel = { vm.updateLevel(it) },
                         onUpdateDarkTheme = { vm.updateDarkTheme(it) },
                         onUpdateAudio = { voice, beeps -> vm.updateAudioSettings(voice, beeps) },
+                        onUpdateVoiceProfile = { voiceName, rate -> vm.updateVoiceProfile(voiceName, rate) },
                         onUpdateShokz = { shokzAudio, shokzVol -> vm.updateShokzSettings(shokzAudio, shokzVol) },
                         onUpdateReminders = { en, h, m, d -> vm.updateReminders(en, h, m, d) },
                         onExportJson = { vm.exportBackupJson() },
@@ -309,6 +310,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     TechniqueWorkshopScreen(
                         initialDrillId = null,
                         shokzAudioMode = currentProfile.shokzAudioMode,
+                        preferredVoiceName = currentProfile.preferredVoiceName,
+                        speechRate = currentProfile.speechRate,
                         onBack = { navController.popBackStack() },
                         onOpenMirror = { exId -> navController.navigate("mirror/$exId") }
                     )
@@ -322,6 +325,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     TechniqueWorkshopScreen(
                         initialDrillId = drillId,
                         shokzAudioMode = currentProfile.shokzAudioMode,
+                        preferredVoiceName = currentProfile.preferredVoiceName,
+                        speechRate = currentProfile.speechRate,
                         onBack = { navController.popBackStack() },
                         onOpenMirror = { exId -> navController.navigate("mirror/$exId") }
                     )
@@ -335,6 +340,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                     PostureMirrorScreen(
                         exerciseId = exerciseId,
                         shokzAudioMode = currentProfile.shokzAudioMode,
+                        preferredVoiceName = currentProfile.preferredVoiceName,
+                        speechRate = currentProfile.speechRate,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -383,6 +390,8 @@ fun KettleMaxApp(vm: KettleMaxViewModel = viewModel()) {
                             plateInventory = currentProfile.plateInventory,
                             initialVoiceEnabled = currentProfile.voiceCoachEnabled,
                             initialBeepsEnabled = currentProfile.beepsEnabled,
+                            preferredVoiceName = currentProfile.preferredVoiceName,
+                            speechRate = currentProfile.speechRate,
                             shokzAudioMode = currentProfile.shokzAudioMode,
                             shokzVolumeControl = currentProfile.shokzVolumeButtonControl,
                             onExit = { navController.popBackStack() },

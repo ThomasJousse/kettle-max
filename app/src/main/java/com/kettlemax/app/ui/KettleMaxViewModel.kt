@@ -487,6 +487,17 @@ class KettleMaxViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun updateVoiceProfile(preferredVoiceName: String?, speechRate: Float) {
+        viewModelScope.launch {
+            repository.updateUserProfile {
+                it.copy(
+                    preferredVoiceName = preferredVoiceName,
+                    speechRate = speechRate.coerceIn(0.8f, 1.2f)
+                )
+            }
+        }
+    }
+
     fun updateShokzSettings(shokzAudioMode: Boolean, shokzVolumeControl: Boolean) {
         viewModelScope.launch {
             repository.updateUserProfile {
