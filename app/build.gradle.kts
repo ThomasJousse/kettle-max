@@ -31,8 +31,8 @@ android {
         applicationId = "com.kettlemax.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.1"
+        versionCode = 9
+        versionName = "1.4.2"
 
         buildConfigField("String", "GITHUB_REPO", "\"ThomasJousse/kettle-max\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

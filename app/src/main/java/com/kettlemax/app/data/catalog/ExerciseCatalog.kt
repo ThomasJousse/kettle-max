@@ -1109,7 +1109,7 @@ object ExerciseCatalog {
                 evidenceTag = "Surcharge Unilatérale"
             ),
             alternativeIds = listOf("kb_rdl", "kb_single_leg_rdl", "kb_glute_bridge"),
-            animationKind = AnimationKind.RDL
+            animationKind = AnimationKind.B_STANCE_RDL
         ),
         Exercise(
             id = "kb_suitcase_deadlift",
@@ -1146,7 +1146,7 @@ object ExerciseCatalog {
                 evidenceTag = "Hinge + Core Latéral"
             ),
             alternativeIds = listOf("kb_deadlift", "kb_suitcase_carry", "kb_b_stance_rdl"),
-            animationKind = AnimationKind.DEADLIFT
+            animationKind = AnimationKind.SUITCASE_DEADLIFT
         ),
         Exercise(
             id = "kb_sumo_squat",
@@ -1219,7 +1219,7 @@ object ExerciseCatalog {
                 evidenceTag = "Unilatéral Accessible"
             ),
             alternativeIds = listOf("kb_reverse_lunge", "kb_bulgarian_split_squat", "kb_sumo_squat"),
-            animationKind = AnimationKind.REVERSE_LUNGE
+            animationKind = AnimationKind.SPLIT_SQUAT
         ),
         Exercise(
             id = "kb_lateral_lunge",
@@ -1255,7 +1255,7 @@ object ExerciseCatalog {
                 evidenceTag = "Plan Frontal & Hanches"
             ),
             alternativeIds = listOf("kb_cossack_squat", "kb_sumo_squat", "kb_split_squat"),
-            animationKind = AnimationKind.COSSACK_SQUAT
+            animationKind = AnimationKind.LATERAL_LUNGE
         ),
         Exercise(
             id = "kb_half_kneeling_press",
@@ -1330,7 +1330,7 @@ object ExerciseCatalog {
                 evidenceTag = "Pecs & Triceps 12 kg"
             ),
             alternativeIds = listOf("kb_floor_press", "kb_halo", "kb_overhead_press"),
-            animationKind = AnimationKind.FLOOR_PRESS
+            animationKind = AnimationKind.CRUSH_GRIP_PRESS
         ),
         Exercise(
             id = "kb_two_hand_row",
@@ -1366,7 +1366,7 @@ object ExerciseCatalog {
                 evidenceTag = "Dos & Posture"
             ),
             alternativeIds = listOf("kb_single_arm_row", "kb_pullover", "kb_gorilla_row"),
-            animationKind = AnimationKind.SINGLE_ARM_ROW
+            animationKind = AnimationKind.TWO_HAND_ROW
         ),
         Exercise(
             id = "kb_pullover",
@@ -1438,7 +1438,7 @@ object ExerciseCatalog {
                 evidenceTag = "Anti-Rotation 360°"
             ),
             alternativeIds = listOf("kb_suitcase_carry", "kb_plank_pull_through", "kb_kneeling_chop"),
-            animationKind = AnimationKind.SUITCASE_CARRY
+            animationKind = AnimationKind.SLINGSHOT
         ),
         Exercise(
             id = "kb_kneeling_chop",
@@ -1473,7 +1473,7 @@ object ExerciseCatalog {
                 evidenceTag = "Obliques & Stabilité"
             ),
             alternativeIds = listOf("kb_slingshot", "kb_dead_bug", "kb_plank_pull_through"),
-            animationKind = AnimationKind.HALO
+            animationKind = AnimationKind.KNEELING_CHOP
         )
     )
 
